@@ -8,9 +8,9 @@
 (function() {
   'use strict';
 
-  // API base URL - will be updated after Vercel deployment
-  const API_BASE_URL = 'https://findit.vercel.app/api';
-  // or for local dev: 'http://localhost:3000/api'
+  // API base URL - Vercel deployment URL
+  const API_BASE_URL = 'https://findit-o5ox0uc7d-tanmay-05d5.vercel.app/api';
+  // for local dev: 'http://localhost:3000/api'
 
   // Create a global API client instance
   const api = new window.FindITApi(API_BASE_URL);
