@@ -1,22 +1,39 @@
 /**
  * FindIT API - User by ID Route
- * GET /api/users/:id - Get user details
- * PUT /api/users/:id - Update user
+ * GET /api/users/[id] - Get user details
+ * PUT /api/users/[id] - Update user
  */
 
-const db = require('../../../../lib/db');
+const db = require('../../../lib/db');
+const {
+  handlePreflight,
+  getRouteId,
+  parseBody,
+  mapUser,
+  mapItem,
+  mapClaim,
+  sendError,
+} = require('../../../lib/api-utils');
 
-const generateId = (prefix) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+const FIELD_COLUMN_MAP = {
+  name: 'name',
+  shortName: 'short_name',
+  short_name: 'short_name',
+  initials: 'initials',
+  department: 'department',
+  email: 'email',
+};
 
-module.exports = async function(req, res) {
+module.exports = async function (req, res) {
+  if (handlePreflight(req, res)) return;
+
   try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const userId = url.searchParams.get('id');
+    const userId = getRouteId(req, 'users');
 
     if (!userId) {
       return res.status(400).json({
         success: false,
-        error: 'User ID is required'
+        error: 'User ID is required',
       });
     }
 
@@ -28,73 +45,70 @@ module.exports = async function(req, res) {
     if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        error: 'User not found'
+        error: 'User not found',
       });
     }
 
     const user = result.rows[0];
 
     if (req.method === 'GET') {
-      // Get user's active items and pending claims
       const [itemsResult, claimsResult] = await Promise.all([
         db.query('SELECT * FROM items WHERE finder_id = $1 AND status = $2', [userId, 'active']),
-        db.query('SELECT * FROM claims WHERE claimant_id = $1 AND status = $2', [userId, 'pending'])
+        db.query('SELECT * FROM claims WHERE claimant_id = $1 AND status = $2', [userId, 'pending']),
       ]);
 
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
         data: {
-          user,
-          activeItems: itemsResult.rows,
-          pendingClaims: claimsResult.rows
-        }
+          user: mapUser(user),
+          activeItems: itemsResult.rows.map(mapItem),
+          pendingClaims: claimsResult.rows.map(mapClaim),
+        },
       });
-      return;
     }
 
     if (req.method === 'PUT') {
-      const updates = req.body;
+      const updates = await parseBody(req);
+      const assignedColumns = new Map();
 
-      const allowedFields = ['name', 'short_name', 'initials', 'department', 'email'];
-      const updateFields = [];
-      const values = [];
-      let paramIndex = 1;
-
-      for (const field of allowedFields) {
-        if (updates[field] !== undefined) {
-          updateFields.push(`${field} = $${paramIndex}`);
-          values.push(updates[field]);
-          paramIndex++;
+      for (const [key, value] of Object.entries(updates)) {
+        const column = FIELD_COLUMN_MAP[key];
+        if (column && value !== undefined) {
+          assignedColumns.set(column, value);
         }
       }
 
-      if (updateFields.length === 0) {
+      if (assignedColumns.size === 0) {
         return res.status(400).json({
           success: false,
-          error: 'No valid fields to update'
+          error: 'No valid fields to update',
         });
+      }
+
+      const updateFields = [];
+      const values = [];
+      let paramIndex = 1;
+      for (const [column, value] of assignedColumns.entries()) {
+        updateFields.push(`${column} = $${paramIndex}`);
+        values.push(value);
+        paramIndex++;
       }
 
       values.push(userId);
       const updateQuery = `UPDATE users SET ${updateFields.join(', ')} WHERE id = $${paramIndex} RETURNING id, name, short_name, initials, student_id, department, email, created_at`;
-      const result = await db.query(updateQuery, values);
+      const updateResult = await db.query(updateQuery, values);
 
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
-        data: result.rows[0]
+        data: mapUser(updateResult.rows[0]),
       });
-      return;
     }
 
-    res.status(405).json({
+    return res.status(405).json({
       success: false,
-      error: 'Method not allowed'
+      error: 'Method not allowed',
     });
   } catch (error) {
-    console.error('Error in user by ID API:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Internal server error'
-    });
+    return sendError(res, error);
   }
 };

@@ -255,6 +255,7 @@
   /* ------------------------------------------------------------------------
      Application State & Runtime UI Context
      ------------------------------------------------------------------------ */
+  let backendConnected = false;
   let state = loadState();
 
   const ui = {
@@ -268,14 +269,35 @@
     confirmCallback: null
   };
 
+  function getApiClient() {
+    return window.findITApi || window.api || null;
+  }
+
+  function updateConnectionIndicators() {
+    const modeBadge = document.getElementById("mode-badge");
+    if (modeBadge) {
+      modeBadge.textContent = backendConnected ? "Live Database" : "Offline Demo";
+      modeBadge.title = backendConnected
+        ? "Connected to Neon PostgreSQL via Vercel API"
+        : "Using local browser storage fallback";
+    }
+  }
+
   /* ------------------------------------------------------------------------
      Storage Persistence & Safe Recovery
      ------------------------------------------------------------------------ */
+  function getUsersList(sourceState = state) {
+    if (sourceState && Array.isArray(sourceState.users) && sourceState.users.length > 0) {
+      return sourceState.users;
+    }
+    return DEMO_USERS;
+  }
+
   function loadState() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) {
-        const seed = createSeedState();
+        const seed = { ...createSeedState(), users: DEMO_USERS };
         saveStateToStorage(seed);
         return seed;
       }
@@ -289,13 +311,15 @@
       ) {
         throw new Error("Invalid state schema");
       }
-      const validUser = DEMO_USERS.some((u) => u.id === parsed.currentUserId);
+      const users = getUsersList(parsed);
+      parsed.users = users;
+      const validUser = users.some((u) => u.id === parsed.currentUserId);
       if (!validUser) {
-        parsed.currentUserId = DEMO_USERS[0].id;
+        parsed.currentUserId = users[0].id;
       }
       return parsed;
     } catch (err) {
-      const fallback = createSeedState();
+      const fallback = { ...createSeedState(), users: DEMO_USERS };
       saveStateToStorage(fallback);
       return fallback;
     }
@@ -331,7 +355,58 @@
   }
 
   function getCurrentUser() {
-    return DEMO_USERS.find((u) => u.id === state.currentUserId) || DEMO_USERS[0];
+    const users = getUsersList();
+    return users.find((u) => u.id === state.currentUserId) || users[0];
+  }
+
+  async function refreshNotificationsFromBackend() {
+    const api = getApiClient();
+    if (!backendConnected || !api || !api.getNotifications) return;
+    try {
+      const notifications = await api.getNotifications(state.currentUserId, { limit: 50 });
+      if (Array.isArray(notifications)) {
+        state.notifications = notifications;
+        persistState();
+        renderNotifications();
+      }
+    } catch (err) {
+      console.warn("Failed to refresh notifications:", err);
+    }
+  }
+
+  async function hydrateFromBackend() {
+    const isHttp =
+      window.location &&
+      (window.location.protocol === "http:" || window.location.protocol === "https:");
+    if (!isHttp || typeof window.loadStateFromBackend !== "function") {
+      updateConnectionIndicators();
+      return false;
+    }
+
+    try {
+      const remoteState = await window.loadStateFromBackend(state.currentUserId);
+      if (remoteState) {
+        state = {
+          ...state,
+          ...remoteState,
+          users:
+            Array.isArray(remoteState.users) && remoteState.users.length > 0
+              ? remoteState.users
+              : DEMO_USERS,
+        };
+        backendConnected = true;
+        persistState();
+        updateConnectionIndicators();
+        renderActiveView();
+        return true;
+      }
+    } catch (err) {
+      console.warn("Backend unavailable, continuing with localStorage cache:", err);
+    }
+
+    backendConnected = false;
+    updateConnectionIndicators();
+    return false;
   }
 
   function generateUniqueId(prefix, existingList) {
@@ -383,23 +458,27 @@
      Traffic & Analytics Helpers
      ------------------------------------------------------------------------ */
   function isDemoMode() {
-    return state.settings && state.settings.demoMode === true;
+    return !backendConnected;
   }
 
   function recordPageView(page) {
     const viewKey = `page_view_${page}`;
-    const views = JSON.parse(localStorage.getItem(viewKey) || "[]");
-    const now = Date.now();
-    views.push(now);
-    localStorage.setItem(viewKey, JSON.stringify(views));
+    try {
+      const views = JSON.parse(localStorage.getItem(viewKey) || "[]");
+      views.push(Date.now());
+      localStorage.setItem(viewKey, JSON.stringify(views));
+    } catch {
+      // Ignore localStorage quota failures for analytics
+    }
 
-    if (window.findITApi || window.api) {
-      const apiClient = window.findITApi || window.api;
-      if (apiClient.recordPageView) {
-        apiClient.recordPageView(page).catch((e) => {
-          console.log("API page view recording failed:", e);
-        });
-      }
+    const isHttp =
+      window.location &&
+      (window.location.protocol === "http:" || window.location.protocol === "https:");
+    const apiClient = getApiClient();
+    if (isHttp && apiClient && apiClient.recordPageView) {
+      apiClient.recordPageView(page).catch((e) => {
+        console.log("API page view recording failed:", e);
+      });
     }
   }
 
@@ -610,9 +689,7 @@
     if (options.claimId) ui.selectedClaimId = options.claimId;
 
     // Record page view for analytics
-    if (isDemoMode()) {
-      recordPageView(viewName);
-    }
+    recordPageView(viewName);
 
     // Toggle visible section
     document.querySelectorAll(".view").forEach((section) => {
@@ -702,7 +779,9 @@
 
     document.getElementById("sidebar-user-avatar").textContent = user.initials;
     document.getElementById("sidebar-user-name").textContent = user.name;
-    document.getElementById("sidebar-user-id").textContent = `${user.studentId} · Demo`;
+    document.getElementById("sidebar-user-id").textContent = `${user.studentId} · ${
+      backendConnected ? "Live DB" : "Demo"
+    }`;
 
     document.getElementById("topbar-user-avatar").textContent = user.initials;
     document.getElementById("topbar-user-name").textContent = user.shortName;
@@ -1028,7 +1107,7 @@
     reader.readAsDataURL(file);
   }
 
-  function handleReportSubmit(event) {
+  async function handleReportSubmit(event) {
     event.preventDefault();
     clearReportFormErrors();
 
@@ -1102,6 +1181,52 @@
     }
 
     const user = getCurrentUser();
+    const effectiveHandoverNote =
+      handoverNote ||
+      (custodyStatus === "At Specific Guard Booth"
+        ? `Collect at ${locationDetail || `${zone} Guard Booth`} with campus ID.`
+        : `Private meetup arranged in ${zone}.`);
+
+    const api = getApiClient();
+    if (backendConnected && api && api.createItem) {
+      const submitBtn = event.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await api.createItem({
+          title,
+          category,
+          description,
+          zone,
+          locationDetail,
+          dateFound,
+          custodyStatus,
+          finderId: user.id,
+          finderName: user.name,
+          secretQuestion,
+          secretAnswer,
+          handoverNote: effectiveHandoverNote,
+          privatePhoto: ui.pendingPhotoDataUrl
+        });
+        const createdItem = res && res.data ? res.data : null;
+        if (createdItem) {
+          state.items.unshift(createdItem);
+          persistState();
+        }
+        await refreshNotificationsFromBackend();
+        resetReportForm();
+        showToast(
+          `Report ${createdItem ? createdItem.id : ""} submitted to database! It is now visible in Browse Items and My Reports.`,
+          "success"
+        );
+        navigateTo("my-reports");
+      } catch (err) {
+        showToast(err.message || "Failed to submit report to server.", "error");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+      return;
+    }
+
     const newItem = {
       id: generateUniqueId("ITM", state.items),
       title,
@@ -1117,11 +1242,7 @@
       finderName: user.name,
       secretQuestion,
       secretAnswer,
-      handoverNote:
-        handoverNote ||
-        (custodyStatus === "At Specific Guard Booth"
-          ? `Collect at ${locationDetail || `${zone} Guard Booth`} with campus ID.`
-          : `Private meetup arranged in ${zone}.`),
+      handoverNote: effectiveHandoverNote,
       privatePhoto: ui.pendingPhotoDataUrl,
       recoveredAt: null
     };
@@ -1303,7 +1424,7 @@
     }
   }
 
-  function handleClaimSubmit(event) {
+  async function handleClaimSubmit(event) {
     event.preventDefault();
     setFieldError("claim-answer-input", "err-claim-answer", "");
 
@@ -1339,6 +1460,37 @@
         "Please enter an answer to the finder's secret question."
       );
       document.getElementById("claim-answer-input").focus();
+      return;
+    }
+
+    const api = getApiClient();
+    if (backendConnected && api && api.createClaim) {
+      const submitBtn = event.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await api.createClaim({
+          itemId: item.id,
+          claimantId: user.id,
+          claimantName: user.name,
+          answer,
+          note
+        });
+        const createdClaim = res && res.data ? res.data : null;
+        if (createdClaim) {
+          state.claims.unshift(createdClaim);
+          persistState();
+        }
+        await refreshNotificationsFromBackend();
+        showToast(
+          `Claim ${createdClaim ? createdClaim.id : ""} submitted! Track its status in My Claims.`,
+          "success"
+        );
+        navigateTo("my-claims");
+      } catch (err) {
+        showToast(err.message || "Failed to submit ownership claim.", "error");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
       return;
     }
 
@@ -1526,7 +1678,7 @@
     }
   }
 
-  function handleApproveClaim() {
+  async function handleApproveClaim() {
     clearReviewFormErrors();
     const claim = getClaimById(ui.selectedClaimId);
     const item = claim ? getItemById(claim.itemId) : null;
@@ -1570,14 +1722,45 @@
       return;
     }
 
-    claim.status = "approved";
-    claim.reviewedAt = new Date().toISOString();
-    claim.handover = {
+    const handoverPayload = {
       pickupLocation,
       date,
       time,
       instructions
     };
+
+    const api = getApiClient();
+    if (backendConnected && api && api.reviewClaim) {
+      const approveBtn = document.getElementById("btn-approve-claim");
+      if (approveBtn) approveBtn.disabled = true;
+      try {
+        const res = await api.reviewClaim(claim.id, {
+          status: "approved",
+          handover: handoverPayload
+        });
+        const updatedClaim = res && res.data ? res.data : null;
+        if (updatedClaim) {
+          Object.assign(claim, updatedClaim);
+        } else {
+          claim.status = "approved";
+          claim.reviewedAt = new Date().toISOString();
+          claim.handover = handoverPayload;
+        }
+        persistState();
+        await refreshNotificationsFromBackend();
+        showToast("Claim approved! Verified handover details are now unlocked.", "success");
+        navigateTo("handover", { claimId: claim.id, returnTo: "my-reports" });
+      } catch (err) {
+        showToast(err.message || "Failed to approve claim.", "error");
+      } finally {
+        if (approveBtn) approveBtn.disabled = false;
+      }
+      return;
+    }
+
+    claim.status = "approved";
+    claim.reviewedAt = new Date().toISOString();
+    claim.handover = handoverPayload;
 
     persistState();
 
@@ -1618,7 +1801,28 @@
       message: `Reject claim ${claim.id} from ${claim.claimantName}? Pickup details will remain hidden and "${item.title}" will stay open for the legitimate owner.`,
       confirmLabel: "Reject Claim",
       danger: true,
-      onConfirm: () => {
+      onConfirm: async () => {
+        const api = getApiClient();
+        if (backendConnected && api && api.reviewClaim) {
+          try {
+            const res = await api.reviewClaim(claim.id, { status: "rejected" });
+            if (res && res.data) {
+              Object.assign(claim, res.data);
+            } else {
+              claim.status = "rejected";
+              claim.reviewedAt = new Date().toISOString();
+            }
+            persistState();
+            await refreshNotificationsFromBackend();
+            showToast("Claim rejected. Item remains active for other legitimate claims.", "info");
+            renderReviewClaimView();
+            renderGlobalChrome();
+          } catch (err) {
+            showToast(err.message || "Failed to reject claim.", "error");
+          }
+          return;
+        }
+
         claim.status = "rejected";
         claim.reviewedAt = new Date().toISOString();
         persistState();
@@ -1724,9 +1928,34 @@
       message: `Confirm that "${item.title}" (${item.id}) has been collected by its owner. This will remove it from active listings and update campus recovery statistics.`,
       confirmLabel: "Mark as Recovered",
       danger: false,
-      onConfirm: () => {
+      onConfirm: async () => {
+        const recoveredAt = new Date().toISOString();
+        const api = getApiClient();
+        if (backendConnected && api && api.updateItem) {
+          try {
+            const res = await api.updateItem(item.id, {
+              status: "recovered",
+              recoveredAt
+            });
+            if (res && res.data) {
+              Object.assign(item, res.data);
+            } else {
+              item.status = "recovered";
+              item.recoveredAt = recoveredAt;
+            }
+            persistState();
+            await refreshNotificationsFromBackend();
+            showToast(`"${item.title}" marked as recovered!`, "success");
+            renderHandoverView();
+            renderGlobalChrome();
+          } catch (err) {
+            showToast(err.message || "Failed to mark item as recovered.", "error");
+          }
+          return;
+        }
+
         item.status = "recovered";
-        item.recoveredAt = new Date().toISOString();
+        item.recoveredAt = recoveredAt;
         persistState();
 
         addNotification({
@@ -2009,7 +2238,7 @@
     document.getElementById("profile-stat-recovered").textContent = String(myRecovered.length);
 
     const switcherEl = document.getElementById("demo-user-switcher");
-    switcherEl.innerHTML = DEMO_USERS.map((persona) => {
+    switcherEl.innerHTML = getUsersList().map((persona) => {
       const isCurrent = persona.id === user.id;
       return `
         <div class="persona-card ${isCurrent ? "is-current" : ""}">
@@ -2030,17 +2259,43 @@
     }).join("");
   }
 
-  function switchDemoUser(userId) {
-    const target = DEMO_USERS.find((u) => u.id === userId);
+  async function switchDemoUser(userId) {
+    const target = getUsersList().find((u) => u.id === userId);
     if (!target || target.id === state.currentUserId) return;
 
     state.currentUserId = target.id;
+    const api = getApiClient();
+    if (api && api.setCurrentUser) {
+      api.setCurrentUser(target.id);
+    }
     persistState();
+    await refreshNotificationsFromBackend();
     showToast(`Switched demo student to ${target.name} (${target.studentId}).`, "info");
     renderActiveView();
   }
 
   function handleResetDemoData() {
+    if (backendConnected) {
+      openConfirmModal({
+        title: "Refresh Live Database State?",
+        message:
+          "This will clear the local browser cache and reload the latest items, claims, and notifications directly from PostgreSQL.",
+        confirmLabel: "Sync from Database",
+        danger: false,
+        onConfirm: async () => {
+          window.localStorage.removeItem(STORAGE_KEY);
+          ui.reportsTab = "all";
+          ui.claimsTab = "all";
+          resetReportForm();
+          clearBrowseFilters();
+          await hydrateFromBackend();
+          showToast("Synced latest records from the database.", "success");
+          navigateTo("home");
+        }
+      });
+      return;
+    }
+
     openConfirmModal({
       title: "Reset Demonstration Data?",
       message:
@@ -2048,7 +2303,7 @@
       confirmLabel: "Reset Demo Data",
       danger: true,
       onConfirm: () => {
-        state = createSeedState();
+        state = { ...createSeedState(), users: DEMO_USERS };
         persistState();
         ui.reportsTab = "all";
         ui.claimsTab = "all";
@@ -2064,8 +2319,7 @@
      VIEW 10: Traffic Dashboard
      ------------------------------------------------------------------------ */
   async function renderTrafficDashboard() {
-    // Fetch traffic statistics from API
-    const api = window.findITApi || window.api;
+    const api = getApiClient();
     let stats = {
       totalReports: state.items.length,
       activeListings: state.items.filter((i) => i.status === "active").length,
@@ -2073,58 +2327,81 @@
       currentVisitors: 0,
       monthlyViews: 0,
       topPages: [],
+      hourlyTraffic: [],
       todayClaims: 0,
-      recoveredMonth: 0
+      todayRecovered: 0,
+      recoveredMonth: state.items.filter((i) => i.status === "recovered").length
     };
 
     if (api && api.fetchTrafficStats) {
       try {
         const response = await api.fetchTrafficStats();
-        if (response && response.success) {
+        if (response && response.success && response.data) {
           stats = {
             ...stats,
             ...response.data
           };
         }
       } catch (e) {
-        console.log("Traffic API fetch failed, using local stats");
+        console.log("Traffic API fetch failed, using local stats:", e);
       }
     }
 
-    // Update statistics display
     document.getElementById("stat-today-views").textContent = formatNumber(stats.todayViews);
-    document.getElementById("traffic-active-reports").textContent = formatNumber(stats.totalReports);
-    document.getElementById("traffic-recovered-today").textContent = formatNumber(stats.todayClaims);
+    document.getElementById("traffic-active-reports").textContent = formatNumber(stats.activeListings);
+    document.getElementById("traffic-recovered-today").textContent = formatNumber(stats.todayRecovered);
     document.getElementById("traffic-current-visitors").textContent = formatNumber(stats.currentVisitors);
     document.getElementById("traffic-monthly-views").textContent = formatNumber(stats.monthlyViews);
     document.getElementById("traffic-claims-today").textContent = formatNumber(stats.todayClaims);
     document.getElementById("traffic-recovered-month").textContent = formatNumber(stats.recoveredMonth);
 
-    // Update top pages table
     const topPagesBody = document.getElementById("traffic-top-pages-body");
     if (stats.topPages && stats.topPages.length > 0) {
-      topPagesBody.innerHTML = stats.topPages.map((page) => {
-        const percentage = stats.todayViews > 0
-          ? ((page.views / stats.todayViews) * 100).toFixed(1)
-          : 0;
-        return `
-          <tr>
-            <td>${escapeHtml(page.page)}</td>
-            <td>${formatNumber(page.views)}</td>
-            <td>${percentage}%</td>
-          </tr>
-        `;
-      }).join("");
+      topPagesBody.innerHTML = stats.topPages
+        .map((page) => {
+          const views = Number(page.views) || 0;
+          const percentage =
+            stats.todayViews > 0 ? ((views / stats.todayViews) * 100).toFixed(1) : "0.0";
+          return `
+            <tr>
+              <td>${escapeHtml(page.page)}</td>
+              <td>${formatNumber(views)}</td>
+              <td>${percentage}%</td>
+            </tr>
+          `;
+        })
+        .join("");
     } else {
-      topPagesBody.innerHTML = `
-        <tr><td colspan="3">No traffic data yet</td></tr>
-        <tr><td colspan="3">home</td><td>${formatNumber(state.items.length)}</td><td>--</td></tr>
-      `;
+      topPagesBody.innerHTML = '<tr><td colspan="3">No traffic data recorded today yet.</td></tr>';
     }
 
-    // Record page view for this navigation
-    if (api && api.recordPageView) {
-      api.recordPageView("traffic-dashboard");
+    const chartEl = document.getElementById("traffic-chart");
+    if (chartEl) {
+      if (stats.hourlyTraffic && stats.hourlyTraffic.length > 0) {
+        const maxViews = Math.max(...stats.hourlyTraffic.map((h) => Number(h.views) || 0), 1);
+        chartEl.innerHTML = `
+          <div class="traffic-bars">
+            ${stats.hourlyTraffic
+              .map((entry) => {
+                const count = Number(entry.views) || 0;
+                const heightPct = Math.max(Math.round((count / maxViews) * 100), 6);
+                const hourLabel = `${String(entry.hour).padStart(2, "0")}:00`;
+                return `
+                  <div class="traffic-bar-col" title="${escapeHtml(hourLabel)} — ${count} views">
+                    <span class="traffic-bar-count">${count}</span>
+                    <div class="traffic-bar-track">
+                      <div class="traffic-bar-fill" style="height: ${heightPct}%"></div>
+                    </div>
+                    <span class="traffic-bar-label">${escapeHtml(hourLabel)}</span>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        `;
+      } else {
+        chartEl.innerHTML = '<div class="chart-placeholder">No hourly traffic data in the last 24 hours.</div>';
+      }
     }
   }
 
@@ -2175,9 +2452,17 @@
       } else if (action === "open-notification") {
         const notif = state.notifications.find((n) => n.id === actionBtn.dataset.notifId);
         if (notif) {
-          notif.read = true;
-          persistState();
-          renderNotifications();
+          if (!notif.read) {
+            notif.read = true;
+            persistState();
+            renderNotifications();
+            const api = getApiClient();
+            if (backendConnected && api && api.markNotificationRead) {
+              api.markNotificationRead(notif.id, true).catch((err) => {
+                console.warn("Failed to mark notification read:", err);
+              });
+            }
+          }
           if (notif.targetView === "review-claim" && notif.targetId) {
             navigateTo("review-claim", { claimId: notif.targetId, returnTo: "my-reports" });
           } else if (notif.targetView === "handover" && notif.targetId) {
@@ -2217,6 +2502,12 @@
       if (changed) {
         persistState();
         renderNotifications();
+        const api = getApiClient();
+        if (backendConnected && api && api.markAllNotificationsRead) {
+          api.markAllNotificationsRead(userId).catch((err) => {
+            console.warn("Failed to mark all notifications read:", err);
+          });
+        }
         showToast("All notifications marked as read.", "info");
       }
     });
@@ -2340,11 +2631,14 @@
   /* ------------------------------------------------------------------------
      Bootstrap Application
      ------------------------------------------------------------------------ */
-  function init() {
+  async function init() {
     bindEvents();
     prepareReportFormDefaults();
+    updateConnectionIndicators();
     renderGlobalChrome();
     renderHomeDashboard();
+    await hydrateFromBackend();
+    recordPageView("home");
   }
 
   if (document.readyState === "loading") {

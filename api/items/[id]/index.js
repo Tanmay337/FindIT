@@ -6,98 +6,161 @@
  */
 
 const db = require('../../../lib/db');
+const {
+  handlePreflight,
+  getRouteId,
+  parseBody,
+  generateId,
+  mapItem,
+  sendError,
+} = require('../../../lib/api-utils');
 
-module.exports = async function(req, res) {
+const ITEM_FIELD_MAP = {
+  title: 'title',
+  category: 'category',
+  description: 'description',
+  zone: 'zone',
+  locationDetail: 'location_detail',
+  location_detail: 'location_detail',
+  dateFound: 'date_found',
+  date_found: 'date_found',
+  custodyStatus: 'custody_status',
+  custody_status: 'custody_status',
+  status: 'status',
+  finderId: 'finder_id',
+  finder_id: 'finder_id',
+  finderName: 'finder_name',
+  finder_name: 'finder_name',
+  secretQuestion: 'secret_question',
+  secret_question: 'secret_question',
+  secretAnswer: 'secret_answer',
+  secret_answer: 'secret_answer',
+  handoverNote: 'handover_note',
+  handover_note: 'handover_note',
+  privatePhoto: 'private_photo',
+  private_photo: 'private_photo',
+  recoveredAt: 'recovered_at',
+  recovered_at: 'recovered_at',
+};
+
+module.exports = async function (req, res) {
+  if (handlePreflight(req, res)) return;
+
   try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const itemId = url.searchParams.get('id');
+    const itemId = getRouteId(req, 'items');
 
     if (!itemId) {
       return res.status(400).json({
         success: false,
-        error: 'Item ID is required'
+        error: 'Item ID is required',
       });
     }
 
-    const result = await db.query('SELECT * FROM items WHERE id = $1', [itemId]);
-
-    if (result.rows.length === 0) {
+    const existingResult = await db.query('SELECT * FROM items WHERE id = $1', [itemId]);
+    if (existingResult.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        error: 'Item not found'
+        error: 'Item not found',
       });
     }
 
-    const item = result.rows[0];
+    const existingItem = existingResult.rows[0];
 
     if (req.method === 'GET') {
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
-        data: item
+        data: mapItem(existingItem),
       });
-      return;
     }
 
-    if (req.method === 'PUT') {
-      const updates = req.body;
+    if (req.method === 'PUT' || req.method === 'PATCH') {
+      const updates = await parseBody(req);
 
-      // Build update query dynamically
-      const allowedFields = [
-        'title', 'category', 'description', 'zone', 'location_detail',
-        'date_found', 'custody_status', 'status', 'finder_id', 'finder_name',
-        'secret_question', 'secret_answer', 'handover_note', 'private_photo', 'recovered_at'
-      ];
+      if (updates.status && !['active', 'recovered'].includes(updates.status)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid status. Must be active or recovered.',
+        });
+      }
+
+      const assignedColumns = new Map();
+      for (const [key, val] of Object.entries(updates)) {
+        const dbColumn = ITEM_FIELD_MAP[key];
+        if (dbColumn && val !== undefined) {
+          assignedColumns.set(dbColumn, val);
+        }
+      }
+
+      const now = new Date().toISOString();
+      const markingRecovered =
+        assignedColumns.get('status') === 'recovered' && existingItem.status !== 'recovered';
+
+      if (markingRecovered && !assignedColumns.has('recovered_at')) {
+        assignedColumns.set('recovered_at', now);
+      }
+
+      if (assignedColumns.size === 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'No valid fields to update',
+        });
+      }
 
       const updateFields = [];
       const values = [];
       let paramIndex = 1;
-
-      for (const field of allowedFields) {
-        const dbField = field === 'location_detail' ? 'location_detail' : field === 'date_found' ? 'date_found' : field;
-        if (updates[field] !== undefined) {
-          updateFields.push(`${dbField} = $${paramIndex}`);
-          values.push(updates[field]);
-          paramIndex++;
-        }
-      }
-
-      if (updateFields.length === 0) {
-        return res.status(400).json({
-          success: false,
-          error: 'No valid fields to update'
-        });
+      for (const [col, val] of assignedColumns.entries()) {
+        updateFields.push(`${col} = $${paramIndex}`);
+        values.push(val);
+        paramIndex++;
       }
 
       values.push(itemId);
       const updateQuery = `UPDATE items SET ${updateFields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
-      const result = await db.query(updateQuery, values);
+      const updateResult = await db.query(updateQuery, values);
+      const updated = mapItem(updateResult.rows[0]);
 
-      res.status(200).json({
+      if (markingRecovered) {
+        const approvedClaimRes = await db.query(
+          "SELECT id FROM claims WHERE item_id = $1 AND status = 'approved' ORDER BY reviewed_at DESC NULLS LAST LIMIT 1",
+          [itemId]
+        );
+        const approvedClaimId = approvedClaimRes.rows[0]?.id || null;
+
+        await db.query(
+          'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+          [
+            generateId('NTF'),
+            'Item Recovered',
+            `"${updated.title}" (${updated.id}) has been recovered and closed. Dashboard stats updated.`,
+            now,
+            false,
+            approvedClaimId ? 'handover' : 'browse',
+            approvedClaimId,
+            'ALL',
+          ]
+        );
+      }
+
+      return res.status(200).json({
         success: true,
-        data: result.rows[0]
+        data: updated,
       });
-      return;
     }
 
     if (req.method === 'DELETE') {
       await db.query('DELETE FROM items WHERE id = $1', [itemId]);
-
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
-        message: 'Item deleted successfully'
+        message: 'Item deleted successfully',
       });
-      return;
     }
 
-    res.status(405).json({
+    return res.status(405).json({
       success: false,
-      error: 'Method not allowed'
+      error: 'Method not allowed',
     });
   } catch (error) {
-    console.error('Error in item by ID API:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Internal server error'
-    });
+    return sendError(res, error);
   }
 };

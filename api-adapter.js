@@ -1,130 +1,85 @@
 /**
  * FindIT Script Adapter
- * This file patches the existing frontend to use the backend API
- *
- * Include this AFTER script.js but BEFORE the app initializes
+ * Instantiates the shared FindITApi client for script.js before initialization.
  */
 
-(function() {
+(function () {
   'use strict';
 
-  // API base URL - Vercel deployment URL
-  const API_BASE_URL = 'https://find-itt.vercel.app/api';
-  // for local dev: 'http://localhost:3000/api'
+  const isHttp =
+    typeof window !== 'undefined' &&
+    window.location &&
+    (window.location.protocol === 'http:' || window.location.protocol === 'https:');
 
-  // Create a global API client instance
+  const API_BASE_URL = isHttp ? '/api' : 'http://localhost:3000/api';
   const api = new window.FindITApi(API_BASE_URL);
 
+  window.findITApi = api;
+  window.api = api;
+
   /**
-   * Patch functions to use API instead of localStorage
+   * Load full application state from the PostgreSQL-backed API.
    */
-  function patchScriptToApi() {
-    // Store original functions if they exist
-    const originalLoadState = window.loadStateFromStorage;
-    const originalPersistState = window.saveStateToStorage;
+  window.loadStateFromBackend = async function (preferredUserId) {
+    const activeUserId = preferredUserId || api.getCurrentUser() || 'USR-101';
+    api.setCurrentUser(activeUserId);
 
-    // Patched load function - fetches all data from API
-    window.loadStateFromStorage = async function() {
-      try {
-        // Fetch all items
-        const items = await api.getItems({ limit: 1000 });
+    const [users, items, claims, notifications] = await Promise.all([
+      api.getUsers({ limit: 100 }),
+      api.getItems({ status: 'all', limit: 1000 }),
+      api.getClaims({ limit: 1000 }),
+      api.getNotifications(activeUserId, { limit: 50 }),
+    ]);
 
-        // Fetch all claims
-        const claims = await api.getClaims({ limit: 1000 });
+    const resolvedUserId =
+      Array.isArray(users) && users.some((u) => u.id === activeUserId)
+        ? activeUserId
+        : (users && users[0] && users[0].id) || activeUserId;
 
-        // Get current user
-        const user = await api.getUser();
+    if (resolvedUserId !== activeUserId) {
+      api.setCurrentUser(resolvedUserId);
+    }
 
-        // Build state object
-        const state = {
-          version: 3,
-          currentUserId: api.getCurrentUser(),
-          items: items,
-          claims: claims,
-          notifications: [], // Will be fetched separately if needed
-          users: [], // Will be fetched separately if needed
-          settings: { demoMode: true }
-        };
-
-        return state;
-      } catch (error) {
-        console.error('Failed to load state from API:', error);
-        // Return empty state as fallback
-        return {
-          version: 3,
-          currentUserId: api.getCurrentUser(),
-          items: [],
-          claims: [],
-          notifications: [],
-          users: [],
-          settings: { demoMode: true }
-        };
-      }
+    return {
+      version: 3,
+      currentUserId: resolvedUserId,
+      users: Array.isArray(users) ? users : [],
+      items: Array.isArray(items) ? items : [],
+      claims: Array.isArray(claims) ? claims : [],
+      notifications: Array.isArray(notifications) ? notifications : [],
+      settings: { demoMode: false },
     };
+  };
 
-    // Patched save function - updates through API
-    window.saveStateToStorage = async function(data) {
-      // In a real app, you would sync local changes to the server
-      // For now, just return true as a placeholder
-      console.log('State would be synced to API:', data);
-      return true;
-    };
+  window.apiCreateItem = function (itemData) {
+    return api.createItem({
+      title: itemData.title,
+      category: itemData.category,
+      description: itemData.description,
+      zone: itemData.zone,
+      locationDetail: itemData.locationDetail,
+      dateFound: itemData.dateFound,
+      custodyStatus: itemData.custodyStatus,
+      finderId: itemData.finderId || api.getCurrentUser(),
+      finderName: itemData.finderName,
+      secretQuestion: itemData.secretQuestion,
+      secretAnswer: itemData.secretAnswer,
+      handoverNote: itemData.handoverNote,
+      privatePhoto: itemData.privatePhoto || '',
+    });
+  };
 
-    // Helper function to create item
-    window.apiCreateItem = function(itemData) {
-      return api.createItem({
-        title: itemData.title,
-        category: itemData.category,
-        description: itemData.description,
-        zone: itemData.zone,
-        locationDetail: itemData.locationDetail,
-        dateFound: itemData.dateFound,
-        custodyStatus: itemData.custodyStatus,
-        finderId: api.getCurrentUser(),
-        finderName: itemData.finderName,
-        secretQuestion: itemData.secretQuestion,
-        secretAnswer: itemData.secretAnswer,
-        handoverNote: itemData.handoverNote,
-        privatePhoto: itemData.privatePhoto || ''
-      });
-    };
+  window.apiCreateClaim = function (claimData) {
+    return api.createClaim({
+      itemId: claimData.itemId,
+      claimantId: claimData.claimantId || api.getCurrentUser(),
+      claimantName: claimData.claimantName,
+      answer: claimData.answer,
+      note: claimData.note,
+    });
+  };
 
-    // Helper function to create claim
-    window.apiCreateClaim = function(claimData) {
-      return api.createClaim({
-        itemId: claimData.itemId,
-        answer: claimData.answer,
-        note: claimData.note
-      });
-    };
-
-    // Helper function to review claim
-    window.apiReviewClaim = async function(claimId, decision) {
-      const claim = await api.getClaim(claimId);
-      if (!claim) return null;
-
-      const updates = { status: decision };
-
-      if (decision === 'approved' && claim.handover) {
-        updates.handover = {
-          pickupLocation: claim.handover.pickupLocation,
-          date: claim.handover.date,
-          time: claim.handover.time,
-          instructions: claim.handover.instructions
-        };
-      }
-
-      return await api.reviewClaim(claimId, updates);
-    };
-
-    console.log('FindIT API Adapter loaded - API base:', API_BASE_URL);
-  }
-
-  // Run the patch when DOM is ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', patchScriptToApi);
-  } else {
-    patchScriptToApi();
-  }
-
+  window.apiReviewClaim = function (claimId, decision, handover) {
+    return api.reviewClaim(claimId, { status: decision, handover });
+  };
 })();

@@ -1,65 +1,83 @@
 /**
  * FindIT API - Notifications Routes
  * GET /api/notifications - Get user notifications
- * PUT /api/notifications/:id/read - Mark notification as read
- * DELETE /api/notifications/:id - Delete notification
+ * POST /api/notifications - Create a notification
+ * PUT /api/notifications - Mark all notifications as read for a user
  */
 
 const db = require('../../lib/db');
+const {
+  handlePreflight,
+  getRequestUrl,
+  parseBody,
+  generateId,
+  parsePagination,
+  mapNotification,
+  sendError,
+} = require('../../lib/api-utils');
 
-const generateId = (prefix) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+module.exports = async function (req, res) {
+  if (handlePreflight(req, res)) return;
 
-module.exports = async function(req, res) {
   try {
     if (req.method === 'GET') {
-      const url = new URL(req.url, `http://${req.headers.host}`);
+      const url = getRequestUrl(req);
       const params = url.searchParams;
+
+      const singleId = params.get('id');
+      if (singleId) {
+        const singleResult = await db.query('SELECT * FROM notifications WHERE id = $1', [singleId]);
+        if (singleResult.rows.length === 0) {
+          return res.status(404).json({ success: false, error: 'Notification not found' });
+        }
+        return res.status(200).json({
+          success: true,
+          data: mapNotification(singleResult.rows[0]),
+        });
+      }
 
       const userId = params.get('userId');
       const read = params.get('read');
-      const limit = parseInt(params.get('limit')) || 50;
-      const offset = parseInt(params.get('offset')) || 0;
+      const { limit, offset } = parsePagination(params, 50, 500);
 
       if (!userId) {
         return res.status(400).json({
           success: false,
-          error: 'userId is required'
+          error: 'userId is required',
         });
       }
 
-      let query = 'SELECT * FROM notifications WHERE audience_user_id = $1 OR audience_user_id = $2';
-      let queryParams = [userId, 'ALL'];
+      let query =
+        'SELECT * FROM notifications WHERE (audience_user_id = $1 OR audience_user_id = $2)';
+      const queryParams = [userId, 'ALL'];
       let paramIndex = 3;
 
-      if (read !== null && read !== undefined) {
+      if (read === 'true' || read === 'false') {
         query += ` AND read = $${paramIndex}`;
         queryParams.push(read === 'true');
         paramIndex++;
       }
 
-      query += ' ORDER BY timestamp DESC LIMIT $' + paramIndex;
-      queryParams.push(limit);
-      paramIndex++;
-      query += ' OFFSET $' + paramIndex;
-      queryParams.push(offset);
+      query += ` ORDER BY timestamp DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+      queryParams.push(limit, offset);
 
       const result = await db.query(query, queryParams);
 
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
-        data: result.rows
+        data: result.rows.map(mapNotification),
       });
-    } else if (req.method === 'POST') {
-      // Create a custom notification (for admin/testing)
-      const body = req.body;
+    }
 
-      const { type, message, targetView, targetId, audienceUserId, userId } = body;
+    if (req.method === 'POST') {
+      const body = await parseBody(req);
+      const { type, message, targetView, targetId, audienceUserId } = body;
       const now = new Date().toISOString();
 
       if (!type || !message) {
         return res.status(400).json({
           success: false,
-          error: 'Type and message are required'
+          error: 'Type and message are required',
         });
       }
 
@@ -70,24 +88,53 @@ module.exports = async function(req, res) {
         RETURNING *
       `;
 
-      const values = [id, type, message, now, false, targetView || null, targetId || null, audienceUserId || 'ALL'];
+      const values = [
+        id,
+        type,
+        message,
+        now,
+        false,
+        targetView || null,
+        targetId || null,
+        audienceUserId || 'ALL',
+      ];
       const result = await db.query(insertQuery, values);
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
-        data: result.rows[0]
-      });
-    } else {
-      res.status(405).json({
-        success: false,
-        error: 'Method not allowed'
+        data: mapNotification(result.rows[0]),
       });
     }
-  } catch (error) {
-    console.error('Error in notifications API:', error);
-    res.status(500).json({
+
+    if (req.method === 'PUT') {
+      const url = getRequestUrl(req);
+      const body = await parseBody(req);
+      const userId = url.searchParams.get('userId') || body.userId;
+      const markAllRead = url.searchParams.get('markAllRead') === 'true' || body.markAllRead === true;
+
+      if (!markAllRead || !userId) {
+        return res.status(400).json({
+          success: false,
+          error: 'userId and markAllRead=true are required',
+        });
+      }
+
+      await db.query(
+        "UPDATE notifications SET read = TRUE WHERE (audience_user_id = $1 OR audience_user_id = 'ALL') AND read = FALSE",
+        [userId]
+      );
+
+      return res.status(200).json({
+        success: true,
+        message: 'All notifications marked as read',
+      });
+    }
+
+    return res.status(405).json({
       success: false,
-      error: 'Internal server error'
+      error: 'Method not allowed',
     });
+  } catch (error) {
+    return sendError(res, error);
   }
 };

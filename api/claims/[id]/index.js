@@ -6,59 +6,82 @@
  */
 
 const db = require('../../../lib/db');
+const {
+  handlePreflight,
+  getRouteId,
+  parseBody,
+  generateId,
+  mapClaim,
+  mapItem,
+  sendError,
+} = require('../../../lib/api-utils');
 
-module.exports = async function(req, res) {
+module.exports = async function (req, res) {
+  if (handlePreflight(req, res)) return;
+
   try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const claimId = url.searchParams.get('id');
+    const claimId = getRouteId(req, 'claims');
 
     if (!claimId) {
       return res.status(400).json({
         success: false,
-        error: 'Claim ID is required'
+        error: 'Claim ID is required',
       });
     }
 
     const result = await db.query('SELECT * FROM claims WHERE id = $1', [claimId]);
-
     if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
-        error: 'Claim not found'
+        error: 'Claim not found',
       });
     }
 
     const claim = result.rows[0];
-
-    // Get item info for response
-    const itemResult = await db.query('SELECT id, title, category, description FROM items WHERE id = $1', [claim.item_id]);
+    const itemResult = await db.query('SELECT * FROM items WHERE id = $1', [claim.item_id]);
     const item = itemResult.rows[0] || null;
 
     if (req.method === 'GET') {
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
         data: {
-          ...claim,
-          item
-        }
+          ...mapClaim(claim),
+          item: mapItem(item),
+        },
       });
-      return;
     }
 
-    if (req.method === 'PUT') {
-      const updates = req.body;
+    if (req.method === 'PUT' || req.method === 'PATCH') {
+      const updates = await parseBody(req);
       const { status, handover, reviewerNotes } = updates;
       const now = new Date().toISOString();
 
-      // Validate status
       if (status && !['pending', 'approved', 'rejected'].includes(status)) {
         return res.status(400).json({
           success: false,
-          error: 'Invalid status. Must be pending, approved, or rejected.'
+          error: 'Invalid status. Must be pending, approved, or rejected.',
         });
       }
 
-      // Build update query
+      if (status === 'approved') {
+        if (!item || item.status !== 'active') {
+          return res.status(400).json({
+            success: false,
+            error: 'Cannot approve a claim for an inactive or recovered item',
+          });
+        }
+        const anotherApproved = await db.query(
+          "SELECT id FROM claims WHERE item_id = $1 AND status = 'approved' AND id <> $2 LIMIT 1",
+          [claim.item_id, claimId]
+        );
+        if (anotherApproved.rows.length > 0) {
+          return res.status(409).json({
+            success: false,
+            error: `Claim ${anotherApproved.rows[0].id} is already approved for this item`,
+          });
+        }
+      }
+
       const updateFields = [];
       const values = [];
       let paramIndex = 1;
@@ -68,12 +91,12 @@ module.exports = async function(req, res) {
         values.push(status);
         paramIndex++;
       }
-      if (handover) {
+      if (handover !== undefined) {
         updateFields.push(`handover = $${paramIndex}`);
-        values.push(JSON.stringify(handover));
+        values.push(handover ? JSON.stringify(handover) : null);
         paramIndex++;
       }
-      if (reviewerNotes) {
+      if (reviewerNotes !== undefined) {
         updateFields.push(`reviewer_notes = $${paramIndex}`);
         values.push(reviewerNotes);
         paramIndex++;
@@ -87,62 +110,105 @@ module.exports = async function(req, res) {
       if (updateFields.length === 0) {
         return res.status(400).json({
           success: false,
-          error: 'No valid fields to update'
+          error: 'No valid fields to update',
         });
       }
 
       values.push(claimId);
       const updateQuery = `UPDATE claims SET ${updateFields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
-      const result = await db.query(updateQuery, values);
+      const updateResult = await db.query(updateQuery, values);
+      const updated = mapClaim(updateResult.rows[0]);
 
-      // Update item status if approved
+      const itemTitle = item ? item.title : 'Found item';
       if (status === 'approved') {
-        await db.query('UPDATE items SET status = $1 WHERE id = $2', ['claimed', claim.item_id]);
-
-        // Add notification for approval/rejection
-        const claimantResult = await db.query('SELECT name FROM users WHERE id = $1', [claim.claimant_id]);
-        const claimantName = claimantResult.rows[0]?.name || claim.claimant_name;
-
-        const notificationType = status === 'approved' ? 'Claim Approved' : 'Claim Rejected';
-        const notificationMessage = status === 'approved'
-          ? `Your claim for ${item.title} was approved! Details unlocked.`
-          : `Your claim for ${item.title} was rejected.`;
-
-        await db.query(
-          'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-          [
-            `NTF-${Date.now()}`, notificationType, notificationMessage,
-            now, false, status === 'approved' ? 'handover' : 'my-claims', claimId, claim.claimant_id
-          ]
-        );
+        const notifications = [
+          db.query(
+            'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+            [
+              generateId('NTF'),
+              'Claim Approved',
+              `Your claim ${claimId} for "${itemTitle}" was approved! View private handover details.`,
+              now,
+              false,
+              'handover',
+              claimId,
+              claim.claimant_id,
+            ]
+          ),
+        ];
+        if (item && item.finder_id) {
+          notifications.push(
+            db.query(
+              'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+              [
+                generateId('NTF'),
+                'Claim Approved',
+                `You approved claim ${claimId} by ${updated.claimantName} for "${itemTitle}".`,
+                now,
+                false,
+                'handover',
+                claimId,
+                item.finder_id,
+              ]
+            )
+          );
+        }
+        await Promise.all(notifications);
+      } else if (status === 'rejected') {
+        const notifications = [
+          db.query(
+            'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+            [
+              generateId('NTF'),
+              'Claim Rejected',
+              `Your claim ${claimId} for "${itemTitle}" was not approved by the finder.`,
+              now,
+              false,
+              'my-claims',
+              claimId,
+              claim.claimant_id,
+            ]
+          ),
+        ];
+        if (item && item.finder_id) {
+          notifications.push(
+            db.query(
+              'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+              [
+                generateId('NTF'),
+                'Claim Rejected',
+                `You rejected claim ${claimId} for "${itemTitle}". Listing remains active.`,
+                now,
+                false,
+                'my-reports',
+                claim.item_id,
+                item.finder_id,
+              ]
+            )
+          );
+        }
+        await Promise.all(notifications);
       }
 
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
-        data: result.rows[0]
+        data: updated,
       });
-      return;
     }
 
     if (req.method === 'DELETE') {
       await db.query('DELETE FROM claims WHERE id = $1', [claimId]);
-
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
-        message: 'Claim deleted successfully'
+        message: 'Claim deleted successfully',
       });
-      return;
     }
 
-    res.status(405).json({
+    return res.status(405).json({
       success: false,
-      error: 'Method not allowed'
+      error: 'Method not allowed',
     });
   } catch (error) {
-    console.error('Error in claim by ID API:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Internal server error'
-    });
+    return sendError(res, error);
   }
 };

@@ -45,8 +45,11 @@ CREATE TABLE IF NOT EXISTS claims (
     status VARCHAR(20) DEFAULT 'pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     reviewed_at TIMESTAMP,
-    handover JSON
+    handover JSON,
+    reviewer_notes TEXT
 );
+
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS reviewer_notes TEXT;
 
 -- Notifications table
 CREATE TABLE IF NOT EXISTS notifications (

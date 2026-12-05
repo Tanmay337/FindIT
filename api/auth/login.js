@@ -3,64 +3,86 @@
  * POST /api/auth/login - Login with student ID verification
  */
 
-const db = require('../../../lib/db');
+const db = require('../../lib/db');
+const {
+  handlePreflight,
+  parseBody,
+  generateId,
+  mapUser,
+  sendError,
+} = require('../../lib/api-utils');
 
-const generateToken = () => `token_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`;
+const generateToken = () =>
+  `token_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`;
 
-module.exports = async function(req, res) {
+module.exports = async function (req, res) {
+  if (handlePreflight(req, res)) return;
+
   try {
-    const body = req.body;
+    if (req.method !== 'POST') {
+      return res.status(405).json({
+        success: false,
+        error: 'Method not allowed',
+      });
+    }
 
-    const { studentId } = body;
+    const body = await parseBody(req);
+    const studentId = typeof body.studentId === 'string' ? body.studentId.trim() : '';
 
     if (!studentId) {
       return res.status(400).json({
         success: false,
-        error: 'Student ID is required'
+        error: 'Student ID is required',
       });
     }
 
     const result = await db.query(
-      'SELECT id, name, short_name, initials, department, email FROM users WHERE student_id = $1',
+      'SELECT id, name, short_name, initials, student_id, department, email, created_at FROM users WHERE student_id = $1',
       [studentId]
     );
 
     if (result.rows.length === 0) {
-      // Create a demo user if not found (for quick testing)
-      const name = body.name || `User ${studentId}`;
-      const initials = name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
-      const id = `USR-${Date.now()}`;
+      const name = (typeof body.name === 'string' && body.name.trim()) || `User ${studentId}`;
+      const initials = name
+        .split(/\s+/)
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .substring(0, 2);
+      const id = generateId('USR');
       const now = new Date().toISOString();
 
       const insertResult = await db.query(
-        'INSERT INTO users (id, name, short_name, initials, student_id, department, email, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, name, short_name, initials, department, email',
-        [id, name, name.split(' ')[0], initials, studentId, body.department || '', body.email || '', now]
+        'INSERT INTO users (id, name, short_name, initials, student_id, department, email, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, name, short_name, initials, student_id, department, email, created_at',
+        [
+          id,
+          name,
+          name.split(/\s+/)[0],
+          initials,
+          studentId,
+          body.department || '',
+          body.email || '',
+          now,
+        ]
       );
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         data: {
-          user: insertResult.rows[0],
-          token: generateToken()
-        }
+          user: mapUser(insertResult.rows[0]),
+          token: generateToken(),
+        },
       });
-      return;
     }
 
-    const token = generateToken();
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       data: {
-        user: result.rows[0],
-        token
-      }
+        user: mapUser(result.rows[0]),
+        token: generateToken(),
+      },
     });
   } catch (error) {
-    console.error('Error in auth login:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Internal server error'
-    });
+    return sendError(res, error);
   }
 };

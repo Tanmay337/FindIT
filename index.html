@@ -142,7 +142,7 @@
           </button>
           <div class="topbar-title-group">
             <span id="topbar-page-title" class="topbar-title">Home Dashboard</span>
-            <span class="demo-tag" title="Data is stored locally in your browser using localStorage">Demo Mode</span>
+            <span id="mode-badge" class="demo-tag" title="Connecting to database...">Demo Mode</span>
           </div>
         </div>
 
@@ -1125,18 +1125,18 @@
             <div class="card profile-card profile-card-full">
               <div class="demo-disclosure">
                 <div>
-                  <h2>Demonstration Mode &amp; Data Persistence</h2>
-                  <p>
-                    This interactive prototype runs entirely in your browser using <code>localStorage</code>. Reports, claims, handover updates, and notifications persist across page refreshes on this device.
+                  <h2>Data Persistence &amp; Backend Sync</h2>
+                  <p id="persistence-summary">
+                    This app syncs reports, claims, handover details, notifications, and traffic metrics with the Neon PostgreSQL database via Vercel API routes, with local browser caching as fallback.
                   </p>
                   <p class="disclosure-note">
-                    <strong>Demo vs. Production:</strong> This static build does not provide real campus SSO authentication, server-side encryption of private verification answers, or cross-device synchronization. In a production campus deployment, verification answers, uploaded photos, and handover messages would be stored and access-controlled on a secure backend server.
+                    <strong>Demo Personas vs. Production Auth:</strong> Demo student personas remain available for quick switching. Reports, claims, and handovers persist in PostgreSQL across browsers and devices.
                   </p>
                 </div>
                 <div class="demo-reset-box">
-                  <h3>Reset Demonstration Data</h3>
-                  <p class="card-muted">Restore the original sample items, sample claims, and notification history.</p>
-                  <button type="button" id="btn-reset-demo" class="btn btn-danger">Reset Demo Data</button>
+                  <h3>Sync / Reset Local Cache</h3>
+                  <p class="card-muted">Refresh live records from the database or clear cached browser state.</p>
+                  <button type="button" id="btn-reset-demo" class="btn btn-danger">Refresh / Reset Cache</button>
                 </div>
               </div>
             </div>
@@ -1307,7 +1307,7 @@
       <footer class="app-footer">
         <div class="footer-inner">
           <p><strong>FindIt &mdash; Campus Lost &amp; Found System</strong> &middot; Centralized search, clear custody status, private ownership verification.</p>
-          <p class="footer-meta">Client-side demonstration prototype using browser <code>localStorage</code> (no backend server).</p>
+          <p id="footer-mode-note" class="footer-meta">Powered by Vercel Serverless Functions &amp; Neon PostgreSQL (with browser localStorage fallback).</p>
         </div>
       </footer>
     </div>

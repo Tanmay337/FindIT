@@ -128,6 +128,6 @@
 
 ## Deployment
 
-- **Production URL**: https://findit-o5ox0uc7d-tanmay-05d5.vercel.app
+- **Production URL**: https://find-itt.vercel.app
 - **Database**: Neon PostgreSQL serverless
 - **API Host**: Vercel Serverless Functions

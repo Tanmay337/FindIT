@@ -4,8 +4,6 @@
 
 A centralized campus Lost & Found management system with clear custody status, private ownership verification, and secure handovers.
 
-![Dashboard Preview](./preview.png)
-
 ## Features
 
 - **Report Found Items** - Quick 1-minute submission form

@@ -6,16 +6,18 @@
 
 Your database connection string:
 ```
-postgresql://neondb_owner:npg_fwT8hm9MWPiS@ep-sweet-salad-biihx7w7-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+postgresql://<USER>:<PASSWORD>@<NEON_HOST>/<DATABASE>?sslmode=require
 ```
+
+> Never commit your real `DATABASE_URL` connection string to Git. Store it in `.env.local` locally and in Vercel Project Environment Variables.
 
 ### 2. Run the Migration
 
 ```bash
 # Install psql if not installed
 # macOS: brew install libpq
-# Then run:
-psql 'postgresql://neondb_owner:npg_fwT8hm9MWPiS@ep-sweet-salad-biihx7w7-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require' -f sql/schema.sql
+# Then run with your DATABASE_URL from Neon:
+psql "$DATABASE_URL" -f sql/schema.sql
 ```
 
 ### 3. Deploy to Vercel
@@ -47,10 +49,7 @@ Add to your `index.html` AFTER the existing script:
 
 ### 5. Update API Base URL
 
-In `api-adapter.js`, change:
-```javascript
-const API_BASE_URL = 'http://your-domain.vercel.app/api';
-```
+In `api-adapter.js`, the API base URL uses `'/api'` by default so it works seamlessly across production, preview deployments, and local `vercel dev`.
 
 ### 6. Push to GitHub
 
@@ -98,11 +97,11 @@ findit/
 │   └── db/
 │       └── index.js    # Database connection
 ├── api/
-│   ├── index.js        # Main router
 │   ├── items/
 │   ├── claims/
 │   ├── users/
 │   ├── notifications/
+│   ├── traffic/
 │   └── auth/login.js
 ├── sql/
 │   └── schema.sql      # Database schema

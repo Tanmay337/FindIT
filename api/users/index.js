@@ -1,31 +1,59 @@
 /**
  * FindIT API - Users Routes
- * GET /api/users - List users
+ * GET /api/users - List users or fetch single user by ?id=
  * POST /api/users - Create new user
  */
 
 const db = require('../../lib/db');
+const {
+  handlePreflight,
+  getRequestUrl,
+  parseBody,
+  generateId,
+  parsePagination,
+  mapUser,
+  sendError,
+} = require('../../lib/api-utils');
 
-const generateId = (prefix) => `${prefix}-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+module.exports = async function (req, res) {
+  if (handlePreflight(req, res)) return;
 
-module.exports = async function(req, res) {
   try {
     if (req.method === 'GET') {
-      const url = new URL(req.url, `http://${req.headers.host}`);
+      const url = getRequestUrl(req);
       const params = url.searchParams;
+
+      const singleId = params.get('id');
+      if (singleId) {
+        const singleResult = await db.query(
+          'SELECT id, name, short_name, initials, student_id, department, email, created_at FROM users WHERE id = $1',
+          [singleId]
+        );
+        if (singleResult.rows.length === 0) {
+          return res.status(404).json({ success: false, error: 'User not found' });
+        }
+        return res.status(200).json({
+          success: true,
+          data: {
+            user: mapUser(singleResult.rows[0]),
+          },
+        });
+      }
 
       const search = params.get('search');
       const department = params.get('department');
-      const limit = parseInt(params.get('limit')) || 50;
-      const offset = parseInt(params.get('offset')) || 0;
+      const { limit, offset } = parsePagination(params, 50, 500);
 
-      let query = 'SELECT id, name, short_name, initials, student_id, department, email, created_at FROM users';
-      let conditions = [];
-      let queryParams = [];
+      let query =
+        'SELECT id, name, short_name, initials, student_id, department, email, created_at FROM users';
+      const conditions = [];
+      const queryParams = [];
       let paramIndex = 1;
 
       if (search) {
-        conditions.push(`LOWER(name) LIKE $${paramIndex} OR LOWER(student_id) LIKE $${paramIndex}`);
+        conditions.push(
+          `(LOWER(name) LIKE $${paramIndex} OR LOWER(student_id) LIKE $${paramIndex})`
+        );
         queryParams.push(`%${search.toLowerCase()}%`);
         paramIndex++;
       }
@@ -39,7 +67,7 @@ module.exports = async function(req, res) {
         query += ' WHERE ' + conditions.join(' AND ');
       }
 
-      query += ` LIMIT $${paramIndex}`;
+      query += ` ORDER BY id ASC LIMIT $${paramIndex}`;
       queryParams.push(limit);
       paramIndex++;
       query += ` OFFSET $${paramIndex}`;
@@ -47,31 +75,43 @@ module.exports = async function(req, res) {
 
       const result = await db.query(query, queryParams);
 
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
-        data: result.rows
+        data: result.rows.map(mapUser),
       });
-    } else if (req.method === 'POST') {
-      const body = req.body;
+    }
 
-      const { name, shortName, initials, studentId, department, email } = body;
+    if (req.method === 'POST') {
+      const body = await parseBody(req);
+      const { name, shortName, initials, studentId, department = '', email = '' } = body;
       const now = new Date().toISOString();
 
       if (!name || !studentId) {
         return res.status(400).json({
           success: false,
-          error: 'Name and studentId are required'
+          error: 'Name and studentId are required',
         });
       }
 
-      // Check if studentId exists
-      const existingResult = await db.query('SELECT id FROM users WHERE student_id = $1', [studentId]);
+      const existingResult = await db.query('SELECT id FROM users WHERE student_id = $1', [
+        studentId,
+      ]);
       if (existingResult.rows.length > 0) {
         return res.status(409).json({
           success: false,
-          error: 'User with this studentId already exists'
+          error: 'User with this studentId already exists',
         });
       }
+
+      const trimmedName = String(name).trim();
+      const computedInitials =
+        initials ||
+        trimmedName
+          .split(/\s+/)
+          .map((part) => part[0])
+          .join('')
+          .toUpperCase()
+          .substring(0, 2);
 
       const id = generateId('USR');
       const insertQuery = `
@@ -80,24 +120,29 @@ module.exports = async function(req, res) {
         RETURNING id, name, short_name, initials, student_id, department, email, created_at
       `;
 
-      const values = [id, name, shortName || name.split(' ')[0], initials, studentId, department || '', email || '', now];
+      const values = [
+        id,
+        trimmedName,
+        shortName || trimmedName.split(/\s+/)[0],
+        computedInitials,
+        studentId,
+        department,
+        email,
+        now,
+      ];
       const result = await db.query(insertQuery, values);
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
-        data: result.rows[0]
-      });
-    } else {
-      res.status(405).json({
-        success: false,
-        error: 'Method not allowed'
+        data: mapUser(result.rows[0]),
       });
     }
-  } catch (error) {
-    console.error('Error in users API:', error);
-    res.status(500).json({
+
+    return res.status(405).json({
       success: false,
-      error: 'Internal server error'
+      error: 'Method not allowed',
     });
+  } catch (error) {
+    return sendError(res, error);
   }
 };
