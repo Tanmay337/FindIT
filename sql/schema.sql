@@ -74,6 +74,17 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(audience_user
 CREATE INDEX IF NOT EXISTS idx_notifications_timestamp ON notifications(timestamp);
 CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(read);
 
+-- Page views table for traffic tracking
+CREATE TABLE IF NOT EXISTS page_views (
+    id VARCHAR(50) PRIMARY KEY,
+    page VARCHAR(100) NOT NULL,
+    user_id VARCHAR(50),
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_page_views_timestamp ON page_views(timestamp);
+CREATE INDEX IF NOT EXISTS idx_page_views_page ON page_views(page);
+
 -- Insert demo data
 INSERT INTO users (id, name, short_name, initials, student_id, department, email) VALUES
 ('USR-101', 'Tanmay Gupta', 'Tanmay', 'TG', 'MAINS-43925', 'B.Tech Computer Science', 'tanmay.gupta@campus.edu'),

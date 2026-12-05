@@ -103,6 +103,14 @@
               <span>Profile</span>
             </button>
           </li>
+          <li>
+            <button type="button" class="nav-item" data-nav="traffic-dashboard">
+              <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 3v18h18M9 17l6-6-6-6v18z"></path>
+              </svg>
+              <span>Traffic Dashboard</span>
+            </button>
+          </li>
         </ul>
       </nav>
 
@@ -1135,6 +1143,164 @@
           </div>
         </section>
 
+        <!-- ================================================================ -->
+        <!-- VIEW 10: TRAFFIC DASHBOARD                                       -->
+        <!-- ================================================================ -->
+        <section id="view-traffic-dashboard" class="view" data-view="traffic-dashboard" aria-labelledby="traffic-heading" hidden>
+          <div class="page-header">
+            <div>
+              <button type="button" class="btn-link back-link" data-nav="home">&larr; Back to Dashboard</button>
+              <h1 id="traffic-heading">Traffic Dashboard</h1>
+              <p class="page-subtitle">Real-time analytics and campus-wide activity metrics for FindIT.</p>
+            </div>
+          </div>
+
+          <div class="stats-grid traffic-grid" aria-label="Traffic analytics">
+            <article class="stat-card">
+              <div class="stat-icon stat-icon-blue" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 4H6c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2z"></path>
+                </svg>
+              </div>
+              <div class="stat-body">
+                <span class="stat-label">Total Views Today</span>
+                <strong id="stat-today-views" class="stat-value">--</strong>
+                <span class="stat-caption">All pages combined</span>
+              </div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon stat-icon-amber" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12h22M12 1v11.5"></path>
+                  <circle cx="12" cy="15" r="3"></circle>
+                </svg>
+              </div>
+              <div class="stat-body">
+                <span class="stat-label">Active Reports</span>
+                <strong id="traffic-active-reports" class="stat-value">--</strong>
+                <span class="stat-caption">Awaiting owner verification</span>
+              </div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon stat-icon-green" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 12 14 4 6"></polyline>
+                </svg>
+              </div>
+              <div class="stat-body">
+                <span class="stat-label">Recovered Today</span>
+                <strong id="traffic-recovered-today" class="stat-value">--</strong>
+                <span class="stat-caption">Items returned to owners</span>
+              </div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon stat-icon-purple" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 21V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16"></path>
+                  <circle cx="9" cy="17" r="2"></circle>
+                  <line x1="9" y1="9" x2="9" y2="17"></line>
+                  <line x1="15" y1="9" x2="15" y2="9"></line>
+                </svg>
+              </div>
+              <div class="stat-body">
+                <span class="stat-label">Current Visitors</span>
+                <strong id="traffic-current-visitors" class="stat-value">--</strong>
+                <span class="stat-caption">Last 5 minutes</span>
+              </div>
+            </article>
+          </div>
+
+          <div class="section-block">
+            <div class="section-header">
+              <div>
+                <h2 class="section-title">Top Pages Today</h2>
+                <p class="section-subtitle">Most visited pages on Campus Lost & Found.</p>
+              </div>
+            </div>
+
+            <div id="traffic-top-pages" class="table-container" aria-live="polite">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Page</th>
+                    <th>Views</th>
+                    <th>Percentage</th>
+                  </tr>
+                </thead>
+                <tbody id="traffic-top-pages-body">
+                  <tr><td colspan="3">Loading...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-header">
+              <div>
+                <h2 class="section-title">Activity Today</h2>
+                <p class="section-subtitle">Latest campus activity metrics.</p>
+              </div>
+            </div>
+
+            <div class="stats-grid activity-grid" aria-label="Activity metrics">
+              <article class="stat-card">
+                <div class="stat-icon stat-icon-blue" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                  </svg>
+                </div>
+                <div class="stat-body">
+                  <span class="stat-label">Total Views (30 Days)</span>
+                  <strong id="traffic-monthly-views" class="stat-value">--</strong>
+                </div>
+              </article>
+
+              <article class="stat-card">
+                <div class="stat-icon stat-icon-amber" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                  </svg>
+                </div>
+                <div class="stat-body">
+                  <span class="stat-label">Claims Submitted</span>
+                  <strong id="traffic-claims-today" class="stat-value">--</strong>
+                </div>
+              </article>
+
+              <article class="stat-card">
+                <div class="stat-icon stat-icon-green" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 0 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                  </svg>
+                </div>
+                <div class="stat-body">
+                  <span class="stat-label">Items Recovered (30 Days)</span>
+                  <strong id="traffic-recovered-month" class="stat-value">--</strong>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-header">
+              <div>
+                <h2 class="section-title">Traffic Distribution</h2>
+                <p class="section-subtitle">Hourly traffic pattern for last 24 hours.</p>
+              </div>
+            </div>
+
+            <div id="traffic-chart" class="chart-container" aria-hidden="true">
+              <!-- Traffic chart will be rendered here -->
+              <div class="chart-placeholder">Chart visualization</div>
+            </div>
+          </div>
+        </section>
+
       </main>
 
       <!-- Footer -->
@@ -1183,6 +1349,12 @@
         <circle cx="12" cy="7" r="4"></circle>
       </svg>
       <span>Profile</span>
+    </button>
+    <button type="button" class="bottom-nav-item" data-nav="traffic-dashboard">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 3v18h18M9 17l6-6-6-6v18z"></path>
+      </svg>
+      <span>Traffic</span>
     </button>
   </nav>
 

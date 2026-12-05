@@ -23,7 +23,8 @@
     handover: "Verified Handover",
     "my-reports": "My Reports",
     "my-claims": "My Claims",
-    profile: "Profile & Demo Settings"
+    profile: "Profile & Demo Settings",
+    "traffic-dashboard": "Traffic Dashboard"
   };
 
   /* ------------------------------------------------------------------------
@@ -378,6 +379,30 @@
     return formatDisplayDate(isoStr);
   }
 
+  /* ------------------------------------------------------------------------
+     Traffic & Analytics Helpers
+     ------------------------------------------------------------------------ */
+  function isDemoMode() {
+    return state.settings && state.settings.demoMode === true;
+  }
+
+  function recordPageView(page) {
+    const viewKey = `page_view_${page}`;
+    const views = JSON.parse(localStorage.getItem(viewKey) || "[]");
+    const now = Date.now();
+    views.push(now);
+    localStorage.setItem(viewKey, JSON.stringify(views));
+
+    if (window.findITApi || window.api) {
+      const apiClient = window.findITApi || window.api;
+      if (apiClient.recordPageView) {
+        apiClient.recordPageView(page).catch((e) => {
+          console.log("API page view recording failed:", e);
+        });
+      }
+    }
+  }
+
   function normalizeText(value) {
     return String(value || "")
       .trim()
@@ -572,7 +597,7 @@
     const targetViewEl = document.getElementById(`view-${viewName}`);
     if (!targetViewEl) return;
 
-    const primaryViews = ["home", "browse", "report", "my-reports", "my-claims", "profile"];
+    const primaryViews = ["home", "browse", "report", "my-reports", "my-claims", "profile", "traffic-dashboard"];
     if (primaryViews.includes(ui.activeView) && ui.activeView !== viewName) {
       ui.previousView = ui.activeView;
     }
@@ -583,6 +608,11 @@
     ui.activeView = viewName;
     if (options.itemId) ui.selectedItemId = options.itemId;
     if (options.claimId) ui.selectedClaimId = options.claimId;
+
+    // Record page view for analytics
+    if (isDemoMode()) {
+      recordPageView(viewName);
+    }
 
     // Toggle visible section
     document.querySelectorAll(".view").forEach((section) => {
@@ -655,6 +685,9 @@
         break;
       case "profile":
         renderProfileView();
+        break;
+      case "traffic-dashboard":
+        renderTrafficDashboard();
         break;
       default:
         renderHomeDashboard();
@@ -2025,6 +2058,79 @@
         navigateTo("home");
       }
     });
+  }
+
+  /* ------------------------------------------------------------------------
+     VIEW 10: Traffic Dashboard
+     ------------------------------------------------------------------------ */
+  async function renderTrafficDashboard() {
+    // Fetch traffic statistics from API
+    const api = window.findITApi || window.api;
+    let stats = {
+      totalReports: state.items.length,
+      activeListings: state.items.filter((i) => i.status === "active").length,
+      todayViews: 0,
+      currentVisitors: 0,
+      monthlyViews: 0,
+      topPages: [],
+      todayClaims: 0,
+      recoveredMonth: 0
+    };
+
+    if (api && api.fetchTrafficStats) {
+      try {
+        const response = await api.fetchTrafficStats();
+        if (response && response.success) {
+          stats = {
+            ...stats,
+            ...response.data
+          };
+        }
+      } catch (e) {
+        console.log("Traffic API fetch failed, using local stats");
+      }
+    }
+
+    // Update statistics display
+    document.getElementById("stat-today-views").textContent = formatNumber(stats.todayViews);
+    document.getElementById("traffic-active-reports").textContent = formatNumber(stats.totalReports);
+    document.getElementById("traffic-recovered-today").textContent = formatNumber(stats.todayClaims);
+    document.getElementById("traffic-current-visitors").textContent = formatNumber(stats.currentVisitors);
+    document.getElementById("traffic-monthly-views").textContent = formatNumber(stats.monthlyViews);
+    document.getElementById("traffic-claims-today").textContent = formatNumber(stats.todayClaims);
+    document.getElementById("traffic-recovered-month").textContent = formatNumber(stats.recoveredMonth);
+
+    // Update top pages table
+    const topPagesBody = document.getElementById("traffic-top-pages-body");
+    if (stats.topPages && stats.topPages.length > 0) {
+      topPagesBody.innerHTML = stats.topPages.map((page) => {
+        const percentage = stats.todayViews > 0
+          ? ((page.views / stats.todayViews) * 100).toFixed(1)
+          : 0;
+        return `
+          <tr>
+            <td>${escapeHtml(page.page)}</td>
+            <td>${formatNumber(page.views)}</td>
+            <td>${percentage}%</td>
+          </tr>
+        `;
+      }).join("");
+    } else {
+      topPagesBody.innerHTML = `
+        <tr><td colspan="3">No traffic data yet</td></tr>
+        <tr><td colspan="3">home</td><td>${formatNumber(state.items.length)}</td><td>--</td></tr>
+      `;
+    }
+
+    // Record page view for this navigation
+    if (api && api.recordPageView) {
+      api.recordPageView("traffic-dashboard");
+    }
+  }
+
+  function formatNumber(num) {
+    if (num === null || num === undefined) return "--";
+    return num.toLocaleString();
   }
 
   /* ------------------------------------------------------------------------

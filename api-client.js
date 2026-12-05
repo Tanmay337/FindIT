@@ -256,6 +256,30 @@
       }
       return null;
     }
+
+    // ==================== TRAFFIC ====================
+
+    /**
+     * Fetch traffic statistics for the dashboard
+     */
+    async fetchTrafficStats() {
+      const response = await this.request('/traffic');
+      if (response.success) {
+        return { success: true, data: response.data };
+      }
+      return { success: false, error: response.error };
+    }
+
+    /**
+     * Record a page view
+     */
+    async recordPageView(page) {
+      const response = await this.request('/traffic', {
+        method: 'POST',
+        body: JSON.stringify({ page, userId: this.currentUserId })
+      });
+      return response;
+    }
   }
 
   // Expose as global for browser usage
