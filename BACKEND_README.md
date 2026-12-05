@@ -39,12 +39,13 @@ vercel env add DATABASE_URL
 vercel --prod
 ```
 
-### 4. Update Frontend
+### 4. Frontend Scripts
 
-Add to your `index.html` AFTER the existing script:
+`index.html` loads `api-client.js` and `api-adapter.js` with `defer` before `script.js` so `window.findITApi` is available at startup:
 ```html
-<script src="api-client.js"></script>
-<script src="api-adapter.js"></script>
+<script src="api-client.js" defer></script>
+<script src="api-adapter.js" defer></script>
+<script src="script.js" defer></script>
 ```
 
 ### 5. Update API Base URL
@@ -94,8 +95,9 @@ findit/
 ├── index.html          # (Update this)
 ├── package.json        # (Add dependencies)
 ├── lib/
+│   ├── api-utils.js    # Shared request parsing & camelCase row mappers
 │   └── db/
-│       └── index.js    # Database connection
+│       └── index.js    # Database connection pool
 ├── api/
 │   ├── items/
 │   ├── claims/
