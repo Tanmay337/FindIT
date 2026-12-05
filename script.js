@@ -12,6 +12,7 @@
      ------------------------------------------------------------------------ */
   const STORAGE_KEY = "findit_campus_demo_v2";
   const AUTH_STORAGE_KEY = "findit_auth_session_v1";
+  const THEME_STORAGE_KEY = "findit_theme_v1";
   const MAX_PHOTO_DIMENSION = 900;
   const PHOTO_QUALITY = 0.78;
 
@@ -358,6 +359,61 @@
   function getCurrentUser() {
     const users = getUsersList();
     return users.find((u) => u.id === state.currentUserId) || users[0];
+  }
+
+  /* ------------------------------------------------------------------------
+     Theme (Light / Dark Mode)
+     ------------------------------------------------------------------------ */
+  const SUN_ICON_SVG =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>';
+  const MOON_ICON_SVG =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>';
+
+  function getResolvedTheme() {
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === "dark" || saved === "light") return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    const attr = document.documentElement.getAttribute("data-theme");
+    if (attr === "dark" || attr === "light") return attr;
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+
+  function applyTheme(theme, persist = false) {
+    const resolved = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", resolved);
+
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    const isDark = resolved === "dark";
+    const nextLabel = isDark ? "Light Mode" : "Dark Mode";
+    const nextTitle = isDark ? "Switch to light mode" : "Switch to dark mode";
+    const iconSvg = isDark ? SUN_ICON_SVG : MOON_ICON_SVG;
+
+    document.querySelectorAll('[data-action="toggle-theme"]').forEach((btn) => {
+      btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+      btn.setAttribute("aria-label", nextTitle);
+      btn.setAttribute("title", nextTitle);
+      const iconEl = btn.querySelector(".theme-icon");
+      if (iconEl) iconEl.innerHTML = iconSvg;
+      const labelEl = btn.querySelector(".theme-label");
+      if (labelEl) labelEl.textContent = nextLabel;
+    });
+  }
+
+  function toggleTheme() {
+    const current = getResolvedTheme();
+    applyTheme(current === "dark" ? "light" : "dark", true);
   }
 
   /* ------------------------------------------------------------------------
@@ -2706,6 +2762,8 @@
         navigateTo("review-claim", { claimId: actionBtn.dataset.claimId, returnTo: "my-reports" });
       } else if (action === "open-handover") {
         navigateTo("handover", { claimId: actionBtn.dataset.claimId, returnTo: ui.activeView });
+      } else if (action === "toggle-theme") {
+        toggleTheme();
       } else if (action === "logout") {
         handleLogout();
       } else if (action === "open-notification") {
@@ -2776,6 +2834,23 @@
     if (signInForm) signInForm.addEventListener("submit", handleSignInSubmit);
     const signUpForm = document.getElementById("signup-form");
     if (signUpForm) signUpForm.addEventListener("submit", handleSignUpSubmit);
+
+    // Respect OS theme changes unless user explicitly saved a preference
+    if (window.matchMedia) {
+      const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
+      if (typeof darkMedia.addEventListener === "function") {
+        darkMedia.addEventListener("change", (event) => {
+          try {
+            const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+            if (!saved) {
+              applyTheme(event.matches ? "dark" : "light", false);
+            }
+          } catch {
+            // Ignore storage errors
+          }
+        });
+      }
+    }
 
     // Home quick search -> transfers values to Browse Items
     document.getElementById("home-search-form").addEventListener("submit", (event) => {
@@ -2897,6 +2972,7 @@
      Bootstrap Application
      ------------------------------------------------------------------------ */
   async function init() {
+    applyTheme(getResolvedTheme(), false);
     bindEvents();
     prepareReportFormDefaults();
     updateConnectionIndicators();

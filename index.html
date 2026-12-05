@@ -5,6 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="FindIt — Centralized Campus Lost & Found System with clear custody status, private ownership verification, and secure handovers.">
   <title>FindIt — Campus Lost &amp; Found System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('findit_theme_v1');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
   <script src="api-client.js" defer></script>
   <script src="api-adapter.js" defer></script>
@@ -15,6 +28,10 @@
 
   <!-- Authentication Screen (Sign In / Sign Up) -->
   <section id="auth-screen" class="auth-screen" aria-labelledby="auth-heading" hidden>
+    <button type="button" id="btn-auth-theme-toggle" class="btn btn-secondary btn-sm theme-toggle-btn auth-theme-toggle" data-action="toggle-theme" aria-label="Toggle dark mode" aria-pressed="false">
+      <span class="theme-icon" aria-hidden="true"></span>
+      <span class="theme-label">Dark Mode</span>
+    </button>
     <div class="auth-card">
       <div class="auth-brand">
         <span class="brand-mark" aria-hidden="true">
@@ -247,6 +264,10 @@
               <line x1="5" y1="12" x2="19" y2="12"></line>
             </svg>
             <span>Report Found</span>
+          </button>
+
+          <button type="button" id="btn-topbar-theme-toggle" class="icon-btn theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle dark mode" aria-pressed="false" title="Switch to dark mode">
+            <span class="theme-icon" aria-hidden="true"></span>
           </button>
 
           <button type="button" id="btn-notifications" class="icon-btn notif-btn" aria-label="Open notifications" aria-expanded="false" aria-controls="notifications-panel">
@@ -1176,6 +1197,17 @@
                   <strong id="profile-stat-recovered">0</strong>
                   <span>Recovered</span>
                 </div>
+              </div>
+
+              <div class="account-session-section">
+                <div>
+                  <h3>Appearance</h3>
+                  <p class="card-muted">Switch between Light and Dark theme across the entire app.</p>
+                </div>
+                <button type="button" id="btn-profile-theme-toggle" class="btn btn-secondary btn-sm theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle dark mode" aria-pressed="false">
+                  <span class="theme-icon" aria-hidden="true"></span>
+                  <span class="theme-label">Dark Mode</span>
+                </button>
               </div>
 
               <div class="account-session-section">
