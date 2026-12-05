@@ -9,7 +9,7 @@
   'use strict';
 
   // API base URL - Vercel deployment URL
-  const API_BASE_URL = 'https://findit-o5ox0uc7d-tanmay-05d5.vercel.app/api';
+  const API_BASE_URL = 'https://find-itt.vercel.app/api';
   // for local dev: 'http://localhost:3000/api'
 
   // Create a global API client instance

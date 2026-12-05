@@ -1,6 +1,6 @@
 # FindIT - Campus Lost & Found System
 
-[Live Demo](https://findit-o5ox0uc7d-tanmay-05d5.vercel.app)
+[Live Demo](https://find-itt.vercel.app)
 
 A centralized campus Lost & Found management system with clear custody status, private ownership verification, and secure handovers.
 
