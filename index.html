@@ -13,7 +13,96 @@
 <body>
   <a href="#main-content" class="skip-link">Skip to main content</a>
 
-  <div class="app-shell">
+  <!-- Authentication Screen (Sign In / Sign Up) -->
+  <section id="auth-screen" class="auth-screen" aria-labelledby="auth-heading" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <path d="M11 8v6"></path>
+            <path d="M8 11h6"></path>
+          </svg>
+        </span>
+        <div>
+          <strong class="auth-brand-title">FindIt</strong>
+          <small class="auth-brand-sub">Campus Lost &amp; Found System</small>
+        </div>
+      </div>
+
+      <h1 id="auth-heading" class="auth-title">Student Portal</h1>
+      <p class="auth-subtitle">Sign in with your campus Student ID or create an account to report found items and manage claims.</p>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-auth-tab="signin">Sign In</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-auth-tab="signup">Sign Up</button>
+      </div>
+
+      <!-- Sign In Panel -->
+      <div id="auth-panel-signin" class="auth-panel">
+        <form id="signin-form" class="auth-form" novalidate>
+          <div class="form-field">
+            <label for="signin-student-id">Student ID</label>
+            <input type="text" id="signin-student-id" class="form-input" placeholder="e.g., MAINS-43925" autocomplete="username" required>
+          </div>
+          <div class="form-field">
+            <label for="signin-password">Password</label>
+            <input type="password" id="signin-password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
+          </div>
+          <p id="auth-signin-error" class="auth-error" role="alert" hidden></p>
+          <button type="submit" id="btn-signin-submit" class="btn btn-primary btn-block">Sign In</button>
+        </form>
+
+        <div class="auth-demo-box">
+          <span class="auth-demo-label">Sample Campus Accounts (Password: <code>campus123</code>)</span>
+          <div class="auth-demo-chips">
+            <button type="button" class="btn btn-secondary btn-sm" data-demo-fill="MAINS-43925">Tanmay (MAINS-43925)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-demo-fill="MAINS-44108">Riya (MAINS-44108)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-demo-fill="MAINS-43712">Arjun (MAINS-43712)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sign Up Panel -->
+      <div id="auth-panel-signup" class="auth-panel" hidden>
+        <form id="signup-form" class="auth-form" novalidate>
+          <div class="form-field">
+            <label for="signup-name">Full Name</label>
+            <input type="text" id="signup-name" class="form-input" placeholder="e.g., Priya Nair" autocomplete="name" required>
+          </div>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label for="signup-student-id">Student ID</label>
+              <input type="text" id="signup-student-id" class="form-input" placeholder="e.g., MAINS-44510" autocomplete="username" required>
+            </div>
+            <div class="form-field">
+              <label for="signup-department">Department</label>
+              <input type="text" id="signup-department" class="form-input" placeholder="e.g., B.Tech CSE">
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="signup-email">Campus Email</label>
+            <input type="email" id="signup-email" class="form-input" placeholder="e.g., priya.nair@campus.edu" autocomplete="email">
+          </div>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label for="signup-password">Password</label>
+              <input type="password" id="signup-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+            </div>
+            <div class="form-field">
+              <label for="signup-confirm-password">Confirm Password</label>
+              <input type="password" id="signup-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+            </div>
+          </div>
+          <p id="auth-signup-error" class="auth-error" role="alert" hidden></p>
+          <button type="submit" id="btn-signup-submit" class="btn btn-primary btn-block">Create Account</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell" hidden>
     <!-- Mobile Sidebar Overlay -->
     <div id="sidebar-overlay" class="sidebar-overlay" hidden></div>
 
@@ -119,11 +208,16 @@
           <div id="sidebar-user-avatar" class="avatar-circle" aria-hidden="true">TG</div>
           <div class="demo-user-meta">
             <strong id="sidebar-user-name">Tanmay Gupta</strong>
-            <small id="sidebar-user-id">MAINS-43925 &middot; Demo</small>
+            <small id="sidebar-user-id">MAINS-43925 &middot; Live DB</small>
           </div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm btn-block" data-nav="profile">
-          Switch Demo Student
+        <button type="button" id="btn-sidebar-logout" class="btn btn-secondary btn-sm btn-block btn-logout" data-action="logout">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+            <polyline points="16 17 21 12 16 7"></polyline>
+            <line x1="21" y1="12" x2="9" y2="12"></line>
+          </svg>
+          <span>Log Out</span>
         </button>
       </div>
     </aside>
@@ -163,9 +257,18 @@
             <span id="notif-badge" class="notif-badge" hidden>0</span>
           </button>
 
-          <button type="button" class="topbar-user-btn" data-nav="profile" aria-label="Open profile and demo settings">
+          <button type="button" class="topbar-user-btn" data-nav="profile" aria-label="Open profile and account settings">
             <span id="topbar-user-avatar" class="avatar-circle avatar-sm" aria-hidden="true">TG</span>
             <span id="topbar-user-name" class="topbar-user-name">Tanmay</span>
+          </button>
+
+          <button type="button" id="btn-topbar-logout" class="btn btn-secondary btn-sm topbar-logout-btn" data-action="logout" aria-label="Log out">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span class="topbar-logout-text">Log Out</span>
           </button>
         </div>
       </header>
@@ -1038,18 +1141,18 @@
         </section>
 
         <!-- ================================================================ -->
-        <!-- VIEW 9: PROFILE & DEMO SETTINGS                                  -->
+        <!-- VIEW 9: PROFILE & ACCOUNT SETTINGS                               -->
         <!-- ================================================================ -->
         <section id="view-profile" class="view" data-view="profile" aria-labelledby="profile-heading" hidden>
           <div class="page-header">
             <div>
-              <h1 id="profile-heading">Profile &amp; Demo Settings</h1>
-              <p class="page-subtitle">Switch between demonstration student accounts to test both finder and claimant journeys end-to-end.</p>
+              <h1 id="profile-heading">Profile &amp; Account</h1>
+              <p class="page-subtitle">View your campus student profile, activity summary, and account session.</p>
             </div>
           </div>
 
           <div class="profile-grid">
-            <!-- Active Demo Account Card -->
+            <!-- Active Account Card -->
             <div class="card profile-card">
               <div class="profile-card-head">
                 <div id="profile-avatar-lg" class="avatar-circle avatar-lg" aria-hidden="true">TG</div>
@@ -1075,12 +1178,14 @@
                 </div>
               </div>
 
-              <div class="demo-switcher-section">
-                <h3>Switch Demonstration Student</h3>
-                <p class="card-muted">Use two student personas to test reporting an item as one student, claiming it as another, and approving the claim back as the finder.</p>
-                <div id="demo-user-switcher" class="persona-list">
-                  <!-- Populated dynamically by script.js -->
+              <div class="account-session-section">
+                <div>
+                  <h3>Account Session</h3>
+                  <p class="card-muted">Log out of your current account to return to the Sign In / Sign Up page.</p>
                 </div>
+                <button type="button" id="btn-profile-logout" class="btn btn-danger btn-sm" data-action="logout">
+                  Log Out
+                </button>
               </div>
             </div>
 
@@ -1130,7 +1235,7 @@
                     This app syncs reports, claims, handover details, notifications, and traffic metrics with the Neon PostgreSQL database via Vercel API routes, with local browser caching as fallback.
                   </p>
                   <p class="disclosure-note">
-                    <strong>Demo Personas vs. Production Auth:</strong> Demo student personas remain available for quick switching. Reports, claims, and handovers persist in PostgreSQL across browsers and devices.
+                    <strong>Account Authentication:</strong> Sign in with your campus Student ID and password or create a new student account. Reports, claims, and handovers persist in PostgreSQL across browsers and devices.
                   </p>
                 </div>
                 <div class="demo-reset-box">
@@ -1314,7 +1419,7 @@
   </div>
 
   <!-- Mobile Bottom Navigation Bar (Mirrors V2 Mobile Wireframe Flow) -->
-  <nav class="mobile-bottom-nav" aria-label="Mobile quick navigation">
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile quick navigation" hidden>
     <button type="button" class="bottom-nav-item is-active" data-nav="home">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path>

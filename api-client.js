@@ -193,10 +193,10 @@
 
     // ==================== AUTH ====================
 
-    async login(studentId, name = null, department = null, email = null) {
+    async login(studentId, password) {
       const response = await this.request('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ studentId, name, department, email }),
+        body: JSON.stringify({ studentId, password }),
       });
 
       if (response.success && response.data) {
@@ -204,6 +204,24 @@
         return response.data;
       }
       return null;
+    }
+
+    async signup({ name, studentId, department = '', email = '', password }) {
+      const response = await this.request('/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({ name, studentId, department, email, password }),
+      });
+
+      if (response.success && response.data) {
+        this.setCurrentUser(response.data.user.id);
+        return response.data;
+      }
+      return null;
+    }
+
+    logout() {
+      this.currentUserId = null;
+      currentUserId = null;
     }
 
     // ==================== TRAFFIC ====================

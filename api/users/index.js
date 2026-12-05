@@ -12,6 +12,8 @@ const {
   generateId,
   parsePagination,
   mapUser,
+  hashPassword,
+  computeInitials,
   sendError,
 } = require('../../lib/api-utils');
 
@@ -83,7 +85,7 @@ module.exports = async function (req, res) {
 
     if (req.method === 'POST') {
       const body = await parseBody(req);
-      const { name, shortName, initials, studentId, department = '', email = '' } = body;
+      const { name, shortName, initials, studentId, department = '', email = '', password } = body;
       const now = new Date().toISOString();
 
       if (!name || !studentId) {
@@ -93,9 +95,10 @@ module.exports = async function (req, res) {
         });
       }
 
-      const existingResult = await db.query('SELECT id FROM users WHERE student_id = $1', [
-        studentId,
-      ]);
+      const existingResult = await db.query(
+        'SELECT id FROM users WHERE LOWER(student_id) = LOWER($1)',
+        [studentId]
+      );
       if (existingResult.rows.length > 0) {
         return res.status(409).json({
           success: false,
@@ -104,19 +107,13 @@ module.exports = async function (req, res) {
       }
 
       const trimmedName = String(name).trim();
-      const computedInitials =
-        initials ||
-        trimmedName
-          .split(/\s+/)
-          .map((part) => part[0])
-          .join('')
-          .toUpperCase()
-          .substring(0, 2);
+      const computedInitials = initials || computeInitials(trimmedName);
+      const passwordHash = password ? hashPassword(password) : null;
 
       const id = generateId('USR');
       const insertQuery = `
-        INSERT INTO users (id, name, short_name, initials, student_id, department, email, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO users (id, name, short_name, initials, student_id, department, email, password_hash, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING id, name, short_name, initials, student_id, department, email, created_at
       `;
 
@@ -128,6 +125,7 @@ module.exports = async function (req, res) {
         studentId,
         department,
         email,
+        passwordHash,
         now,
       ];
       const result = await db.query(insertQuery, values);

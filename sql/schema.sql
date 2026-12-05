@@ -10,8 +10,11 @@ CREATE TABLE IF NOT EXISTS users (
     student_id VARCHAR(50) NOT NULL UNIQUE,
     department VARCHAR(255),
     email VARCHAR(255),
+    password_hash TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
 
 -- Items table
 CREATE TABLE IF NOT EXISTS items (

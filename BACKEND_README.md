@@ -84,7 +84,8 @@ git push origin main
 - `PUT /api/notifications/:id` - Update notification
 
 ### Auth
-- `POST /api/auth/login` - Login with student ID
+- `POST /api/auth/login` - Sign in with Student ID and password
+- `POST /api/auth/signup` - Create a new student account
 
 ## File Structure
 

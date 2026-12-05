@@ -11,6 +11,7 @@
      Constants & Storage Configuration
      ------------------------------------------------------------------------ */
   const STORAGE_KEY = "findit_campus_demo_v2";
+  const AUTH_STORAGE_KEY = "findit_auth_session_v1";
   const MAX_PHOTO_DIMENSION = 900;
   const PHOTO_QUALITY = 0.78;
 
@@ -23,7 +24,7 @@
     handover: "Verified Handover",
     "my-reports": "My Reports",
     "my-claims": "My Claims",
-    profile: "Profile & Demo Settings",
+    profile: "Profile & Account",
     "traffic-dashboard": "Traffic Dashboard"
   };
 
@@ -359,6 +360,270 @@
     return users.find((u) => u.id === state.currentUserId) || users[0];
   }
 
+  /* ------------------------------------------------------------------------
+     Authentication Session & Screen Helpers
+     ------------------------------------------------------------------------ */
+  function loadAuthSession() {
+    try {
+      const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.userId !== "string" || !parsed.userId) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveAuthSession(session) {
+    try {
+      window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  function clearAuthSession() {
+    try {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  function setAuthError(elementId, message) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    el.textContent = message || "";
+    el.hidden = !message;
+  }
+
+  function setAuthTab(tabName) {
+    const targetTab = tabName === "signup" ? "signup" : "signin";
+    document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
+      const active = btn.dataset.authTab === targetTab;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    const signInPanel = document.getElementById("auth-panel-signin");
+    const signUpPanel = document.getElementById("auth-panel-signup");
+    if (signInPanel) signInPanel.hidden = targetTab !== "signin";
+    if (signUpPanel) signUpPanel.hidden = targetTab !== "signup";
+    setAuthError("auth-signin-error", "");
+    setAuthError("auth-signup-error", "");
+  }
+
+  function showAuthScreen(tab = "signin") {
+    closeSidebar();
+    closeNotificationsPanel();
+    closeConfirmModal();
+
+    const appShell = document.getElementById("app-shell");
+    const mobileNav = document.getElementById("mobile-bottom-nav");
+    const authScreen = document.getElementById("auth-screen");
+
+    if (appShell) appShell.hidden = true;
+    if (mobileNav) mobileNav.hidden = true;
+    if (authScreen) authScreen.hidden = false;
+
+    setAuthTab(tab);
+    const idInput = document.getElementById(tab === "signup" ? "signup-name" : "signin-student-id");
+    if (idInput) idInput.focus();
+  }
+
+  function showAppShell() {
+    const authScreen = document.getElementById("auth-screen");
+    const appShell = document.getElementById("app-shell");
+    const mobileNav = document.getElementById("mobile-bottom-nav");
+
+    if (authScreen) authScreen.hidden = true;
+    if (appShell) appShell.hidden = false;
+    if (mobileNav) mobileNav.hidden = false;
+  }
+
+  async function completeAuthLogin(user, token) {
+    if (!user || !user.id) return;
+
+    const existingUsers = getUsersList();
+    if (!existingUsers.some((u) => u.id === user.id)) {
+      state.users = [...existingUsers, user];
+    } else {
+      state.users = existingUsers.map((u) => (u.id === user.id ? { ...u, ...user } : u));
+    }
+    state.currentUserId = user.id;
+
+    const api = getApiClient();
+    if (api && api.setCurrentUser) {
+      api.setCurrentUser(user.id);
+    }
+
+    saveAuthSession({ userId: user.id, user, token: token || "" });
+    persistState();
+    showAppShell();
+    ui.activeView = "home";
+    ui.previousView = "home";
+    navigateTo("home");
+    await hydrateFromBackend();
+  }
+
+  async function handleSignInSubmit(event) {
+    event.preventDefault();
+    setAuthError("auth-signin-error", "");
+
+    const studentId = document.getElementById("signin-student-id").value.trim();
+    const password = document.getElementById("signin-password").value;
+
+    if (!studentId || !password) {
+      setAuthError("auth-signin-error", "Enter both your Student ID and password.");
+      return;
+    }
+
+    const submitBtn = document.getElementById("btn-signin-submit");
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const isHttp =
+        window.location &&
+        (window.location.protocol === "http:" || window.location.protocol === "https:");
+      const api = getApiClient();
+
+      if (isHttp && api && api.login) {
+        const authData = await api.login(studentId, password);
+        if (!authData || !authData.user) {
+          throw new Error("Could not sign in with those credentials.");
+        }
+        backendConnected = true;
+        document.getElementById("signin-form").reset();
+        await completeAuthLogin(authData.user, authData.token);
+        showToast(`Welcome back, ${authData.user.name}!`, "success");
+        return;
+      }
+
+      // Offline fallback when running without HTTP backend
+      const matched = getUsersList().find(
+        (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
+      );
+      const expectedPwd = (matched && matched.localPassword) || "campus123";
+      if (!matched || password !== expectedPwd) {
+        throw new Error("Invalid Student ID or password.");
+      }
+      document.getElementById("signin-form").reset();
+      await completeAuthLogin(matched, "local_offline_token");
+      showToast(`Signed in as ${matched.name} (Offline Demo).`, "success");
+    } catch (err) {
+      setAuthError("auth-signin-error", err.message || "Sign in failed.");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  async function handleSignUpSubmit(event) {
+    event.preventDefault();
+    setAuthError("auth-signup-error", "");
+
+    const name = document.getElementById("signup-name").value.trim();
+    const studentId = document.getElementById("signup-student-id").value.trim();
+    const department = document.getElementById("signup-department").value.trim();
+    const email = document.getElementById("signup-email").value.trim();
+    const password = document.getElementById("signup-password").value;
+    const confirmPassword = document.getElementById("signup-confirm-password").value;
+
+    if (name.length < 2) {
+      setAuthError("auth-signup-error", "Full name must be at least 2 characters.");
+      return;
+    }
+    if (studentId.length < 3) {
+      setAuthError("auth-signup-error", "Student ID must be at least 3 characters.");
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setAuthError("auth-signup-error", "Please enter a valid campus email address.");
+      return;
+    }
+    if (password.length < 6) {
+      setAuthError("auth-signup-error", "Password must be at least 6 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setAuthError("auth-signup-error", "Passwords do not match.");
+      return;
+    }
+
+    const submitBtn = document.getElementById("btn-signup-submit");
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const isHttp =
+        window.location &&
+        (window.location.protocol === "http:" || window.location.protocol === "https:");
+      const api = getApiClient();
+
+      if (isHttp && api && api.signup) {
+        const authData = await api.signup({ name, studentId, department, email, password });
+        if (!authData || !authData.user) {
+          throw new Error("Could not create account.");
+        }
+        backendConnected = true;
+        document.getElementById("signup-form").reset();
+        await completeAuthLogin(authData.user, authData.token);
+        showToast(`Account created! Welcome to FindIt, ${authData.user.name}.`, "success");
+        return;
+      }
+
+      // Offline fallback
+      const exists = getUsersList().some(
+        (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
+      );
+      if (exists) {
+        throw new Error("An account with this Student ID already exists.");
+      }
+      const initials = name
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((p) => p[0])
+        .join("")
+        .toUpperCase()
+        .substring(0, 2);
+      const localUser = {
+        id: generateUniqueId("USR", getUsersList()),
+        name,
+        shortName: name.split(/\s+/)[0],
+        initials: initials || "ST",
+        studentId,
+        department,
+        email,
+        localPassword: password
+      };
+      document.getElementById("signup-form").reset();
+      await completeAuthLogin(localUser, "local_offline_token");
+      showToast(`Account created for ${localUser.name} (Offline Demo).`, "success");
+    } catch (err) {
+      setAuthError("auth-signup-error", err.message || "Could not create account.");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  function handleLogout() {
+    clearAuthSession();
+    const api = getApiClient();
+    if (api && api.logout) {
+      api.logout();
+    }
+    ui.selectedItemId = null;
+    ui.selectedClaimId = null;
+    ui.activeView = "home";
+    ui.previousView = "browse";
+
+    const signInForm = document.getElementById("signin-form");
+    const signUpForm = document.getElementById("signup-form");
+    if (signInForm) signInForm.reset();
+    if (signUpForm) signUpForm.reset();
+
+    showAuthScreen("signin");
+    showToast("You have been logged out.", "info");
+  }
+
   async function refreshNotificationsFromBackend() {
     const api = getApiClient();
     if (!backendConnected || !api || !api.getNotifications) return;
@@ -386,13 +651,21 @@
     try {
       const remoteState = await window.loadStateFromBackend(state.currentUserId);
       if (remoteState) {
+        const session = loadAuthSession();
+        const remoteUsers =
+          Array.isArray(remoteState.users) && remoteState.users.length > 0
+            ? remoteState.users
+            : DEMO_USERS;
+        const mergedUsers =
+          session && session.user && !remoteUsers.some((u) => u.id === session.user.id)
+            ? [...remoteUsers, session.user]
+            : remoteUsers;
+
         state = {
           ...state,
           ...remoteState,
-          users:
-            Array.isArray(remoteState.users) && remoteState.users.length > 0
-              ? remoteState.users
-              : DEMO_USERS,
+          currentUserId: (session && session.userId) || state.currentUserId,
+          users: mergedUsers,
         };
         backendConnected = true;
         persistState();
@@ -1359,7 +1632,7 @@
       calloutText.textContent =
         pendingCount > 0
           ? `There ${pendingCount === 1 ? "is 1 pending claim" : `are ${pendingCount} pending claims`} waiting for your review.`
-          : "You cannot claim your own found-item report. Switch to another demo student in Profile to test the claimant flow, or manage this report in My Reports.";
+          : "You cannot claim your own found-item report. Manage or review claims for this item in My Reports.";
 
       const buttons = [];
       if (pendingCount > 0) {
@@ -1374,7 +1647,6 @@
         );
       }
       buttons.push('<button type="button" class="btn btn-secondary btn-sm" data-nav="my-reports">Go to My Reports</button>');
-      buttons.push('<button type="button" class="btn btn-secondary btn-sm" data-nav="profile">Switch Demo Student</button>');
       calloutActions.innerHTML = buttons.join("");
       return;
     }
@@ -2213,15 +2485,17 @@
   }
 
   /* ------------------------------------------------------------------------
-     VIEW 9: Profile & Demo Settings
+     VIEW 9: Profile & Account
      ------------------------------------------------------------------------ */
   function renderProfileView() {
     const user = getCurrentUser();
 
     document.getElementById("profile-avatar-lg").textContent = user.initials;
     document.getElementById("profile-display-name").textContent = user.name;
-    document.getElementById("profile-display-meta").textContent = `${user.studentId} · ${user.department}`;
-    document.getElementById("profile-display-email").textContent = user.email;
+    document.getElementById("profile-display-meta").textContent = user.department
+      ? `${user.studentId} · ${user.department}`
+      : user.studentId;
+    document.getElementById("profile-display-email").textContent = user.email || "No campus email listed";
 
     const myReports = state.items.filter((i) => i.finderId === user.id);
     const myClaims = state.claims.filter((c) => c.claimantId === user.id);
@@ -2236,42 +2510,6 @@
     document.getElementById("profile-stat-reports").textContent = String(myReports.length);
     document.getElementById("profile-stat-claims").textContent = String(myClaims.length);
     document.getElementById("profile-stat-recovered").textContent = String(myRecovered.length);
-
-    const switcherEl = document.getElementById("demo-user-switcher");
-    switcherEl.innerHTML = getUsersList().map((persona) => {
-      const isCurrent = persona.id === user.id;
-      return `
-        <div class="persona-card ${isCurrent ? "is-current" : ""}">
-          <div class="persona-info">
-            <span class="avatar-circle avatar-sm" aria-hidden="true">${escapeHtml(persona.initials)}</span>
-            <div>
-              <strong>${escapeHtml(persona.name)}</strong>
-              <small>${escapeHtml(persona.studentId)} &middot; ${escapeHtml(persona.department)}</small>
-            </div>
-          </div>
-          ${
-            isCurrent
-              ? '<span class="badge badge-status-active">Active Student</span>'
-              : `<button type="button" class="btn btn-secondary btn-sm" data-action="switch-user" data-user-id="${escapeHtml(persona.id)}">Switch to ${escapeHtml(persona.shortName)}</button>`
-          }
-        </div>
-      `;
-    }).join("");
-  }
-
-  async function switchDemoUser(userId) {
-    const target = getUsersList().find((u) => u.id === userId);
-    if (!target || target.id === state.currentUserId) return;
-
-    state.currentUserId = target.id;
-    const api = getApiClient();
-    if (api && api.setCurrentUser) {
-      api.setCurrentUser(target.id);
-    }
-    persistState();
-    await refreshNotificationsFromBackend();
-    showToast(`Switched demo student to ${target.name} (${target.studentId}).`, "info");
-    renderActiveView();
   }
 
   function handleResetDemoData() {
@@ -2303,7 +2541,13 @@
       confirmLabel: "Reset Demo Data",
       danger: true,
       onConfirm: () => {
-        state = { ...createSeedState(), users: DEMO_USERS };
+        const session = loadAuthSession();
+        const activeUserId = (session && session.userId) || state.currentUserId;
+        state = {
+          ...createSeedState(),
+          currentUserId: activeUserId,
+          users: getUsersList(),
+        };
         persistState();
         ui.reportsTab = "all";
         ui.claimsTab = "all";
@@ -2416,6 +2660,21 @@
   function bindEvents() {
     // Global click delegation for navigation and dynamic action buttons
     document.addEventListener("click", (event) => {
+      const authTab = event.target.closest("[data-auth-tab]");
+      if (authTab) {
+        setAuthTab(authTab.dataset.authTab);
+        return;
+      }
+
+      const demoFill = event.target.closest("[data-demo-fill]");
+      if (demoFill) {
+        document.getElementById("signin-student-id").value = demoFill.dataset.demoFill;
+        document.getElementById("signin-password").value = "campus123";
+        setAuthError("auth-signin-error", "");
+        document.getElementById("btn-signin-submit").focus();
+        return;
+      }
+
       const navTrigger = event.target.closest("[data-nav]");
       if (navTrigger) {
         const destination = navTrigger.dataset.nav;
@@ -2447,8 +2706,8 @@
         navigateTo("review-claim", { claimId: actionBtn.dataset.claimId, returnTo: "my-reports" });
       } else if (action === "open-handover") {
         navigateTo("handover", { claimId: actionBtn.dataset.claimId, returnTo: ui.activeView });
-      } else if (action === "switch-user") {
-        switchDemoUser(actionBtn.dataset.userId);
+      } else if (action === "logout") {
+        handleLogout();
       } else if (action === "open-notification") {
         const notif = state.notifications.find((n) => n.id === actionBtn.dataset.notifId);
         if (notif) {
@@ -2511,6 +2770,12 @@
         showToast("All notifications marked as read.", "info");
       }
     });
+
+    // Auth forms
+    const signInForm = document.getElementById("signin-form");
+    if (signInForm) signInForm.addEventListener("submit", handleSignInSubmit);
+    const signUpForm = document.getElementById("signup-form");
+    if (signUpForm) signUpForm.addEventListener("submit", handleSignUpSubmit);
 
     // Home quick search -> transfers values to Browse Items
     document.getElementById("home-search-form").addEventListener("submit", (event) => {
@@ -2635,6 +2900,26 @@
     bindEvents();
     prepareReportFormDefaults();
     updateConnectionIndicators();
+
+    const session = loadAuthSession();
+    if (!session || !session.userId) {
+      showAuthScreen("signin");
+      return;
+    }
+
+    state.currentUserId = session.userId;
+    if (session.user) {
+      const existingUsers = getUsersList();
+      if (!existingUsers.some((u) => u.id === session.user.id)) {
+        state.users = [...existingUsers, session.user];
+      }
+    }
+    const api = getApiClient();
+    if (api && api.setCurrentUser) {
+      api.setCurrentUser(session.userId);
+    }
+
+    showAppShell();
     renderGlobalChrome();
     renderHomeDashboard();
     await hydrateFromBackend();

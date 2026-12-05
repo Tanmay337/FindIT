@@ -31,14 +31,7 @@
       api.getNotifications(activeUserId, { limit: 50 }),
     ]);
 
-    const resolvedUserId =
-      Array.isArray(users) && users.some((u) => u.id === activeUserId)
-        ? activeUserId
-        : (users && users[0] && users[0].id) || activeUserId;
-
-    if (resolvedUserId !== activeUserId) {
-      api.setCurrentUser(resolvedUserId);
-    }
+    const resolvedUserId = activeUserId;
 
     return {
       version: 3,
