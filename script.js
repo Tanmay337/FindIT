@@ -368,6 +368,13 @@
     return users.find((u) => u.id === state.currentUserId) || users[0];
   }
 
+  function canRemoveListings(user = getCurrentUser()) {
+    if (!user) return false;
+    const id = String(user.id || "").trim().toUpperCase();
+    const studentId = String(user.studentId || "").trim().toUpperCase();
+    return id === "USR-103" || studentId === "MAINS-43712";
+  }
+
   /* ------------------------------------------------------------------------
      Theme (Light / Dark Mode)
      ------------------------------------------------------------------------ */
@@ -1174,8 +1181,8 @@
     document.getElementById("sidebar-user-avatar").textContent = user.initials;
     document.getElementById("sidebar-user-name").textContent = user.name;
     document.getElementById("sidebar-user-id").textContent = `${user.studentId} · ${
-      backendConnected ? "Live DB" : "Demo"
-    }`;
+      canRemoveListings(user) ? "Moderator · " : ""
+    }${backendConnected ? "Live DB" : "Demo"}`;
 
     document.getElementById("topbar-user-avatar").textContent = user.initials;
     document.getElementById("topbar-user-name").textContent = user.shortName;
@@ -1299,9 +1306,16 @@
 
         <div class="item-card-footer">
           <span class="item-date-label">Reported ${escapeHtml(formatDisplayDate(item.reportedAt))}</span>
-          <button type="button" class="btn btn-secondary btn-sm" data-action="view-item" data-item-id="${escapeHtml(item.id)}">
-            View Details
-          </button>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            ${
+              canRemoveListings()
+                ? `<button type="button" class="btn btn-danger btn-sm" data-action="delete-item" data-item-id="${escapeHtml(item.id)}" title="Remove listing and all related claims &amp; notifications">Remove</button>`
+                : ""
+            }
+            <button type="button" class="btn btn-secondary btn-sm" data-action="view-item" data-item-id="${escapeHtml(item.id)}">
+              View Details
+            </button>
+          </div>
         </div>
       </article>
     `;
@@ -1753,6 +1767,13 @@
     };
     backBtn.textContent = backLabels[ui.previousView] || "← Back to Browse Items";
 
+    const deleteBtn = document.getElementById("btn-detail-delete");
+    if (deleteBtn) {
+      const canDelete = canRemoveListings(user);
+      deleteBtn.hidden = !canDelete;
+      deleteBtn.dataset.itemId = item.id;
+    }
+
     // Public item details (NEVER display secretAnswer or privatePhoto here)
     document.getElementById("detail-title").textContent = item.title;
     const statusBadge = document.getElementById("detail-status-badge");
@@ -1878,6 +1899,75 @@
       calloutText.textContent =
         "Your earlier verification answer was not accepted. If you genuinely own this item, you may submit a clearer answer below.";
     }
+  }
+
+  function handleDeleteItem(itemId) {
+    const user = getCurrentUser();
+    if (!canRemoveListings(user)) {
+      showToast("Only Arjun's account (MAINS-43712) can remove listings.", "warning");
+      return;
+    }
+
+    const item = getItemById(itemId);
+    if (!item) {
+      showToast("Listing not found.", "warning");
+      return;
+    }
+
+    const relatedClaims = state.claims.filter((c) => c.itemId === item.id);
+    const relatedClaimIds = new Set(relatedClaims.map((c) => c.id));
+
+    openConfirmModal({
+      title: "Remove Listing & Related Data?",
+      message: `Permanently remove "${item.title}" (${item.id}) along with ${relatedClaims.length} related ${relatedClaims.length === 1 ? "claim" : "claims"} and all associated notifications? This cannot be undone.`,
+      confirmLabel: "Remove Listing",
+      danger: true,
+      onConfirm: async () => {
+        const api = getApiClient();
+        if (backendConnected && api && api.deleteItem) {
+          try {
+            await api.deleteItem(item.id, user.id);
+          } catch (err) {
+            showToast(err.message || "Failed to remove listing from server.", "error");
+            return;
+          }
+        }
+
+        state.items = state.items.filter((entry) => entry.id !== item.id);
+        state.claims = state.claims.filter((claim) => claim.itemId !== item.id);
+        state.notifications = state.notifications.filter((notif) => {
+          if (notif.targetId === item.id) return false;
+          if (notif.targetId && relatedClaimIds.has(notif.targetId)) return false;
+          if (typeof notif.message === "string" && notif.message.includes(item.id)) return false;
+          return true;
+        });
+
+        persistState();
+        if (backendConnected) {
+          await refreshNotificationsFromBackend();
+        }
+
+        if (ui.selectedItemId === item.id) ui.selectedItemId = null;
+        if (ui.selectedClaimId && relatedClaimIds.has(ui.selectedClaimId)) {
+          ui.selectedClaimId = null;
+        }
+
+        showToast(
+          `Removed "${item.title}" (${item.id}) and all related claims & notifications.`,
+          "success"
+        );
+
+        if (
+          ui.activeView === "item-detail" ||
+          ui.activeView === "review-claim" ||
+          ui.activeView === "handover"
+        ) {
+          navigateTo("browse");
+        } else {
+          renderActiveView();
+        }
+      }
+    });
   }
 
   async function handleClaimSubmit(event) {
@@ -2559,6 +2649,11 @@
                   ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-handover" data-claim-id="${escapeHtml(approvedClaim.id)}">Open Verified Handover</button>`
                   : ""
               }
+              ${
+                canRemoveListings()
+                  ? `<button type="button" class="btn btn-danger btn-sm" data-action="delete-item" data-item-id="${escapeHtml(item.id)}">Remove Listing</button>`
+                  : ""
+              }
             </div>
           </article>
         `;
@@ -3075,6 +3170,8 @@
       const action = actionBtn.dataset.action;
       if (action === "view-item") {
         navigateTo("item-detail", { itemId: actionBtn.dataset.itemId, returnTo: ui.activeView });
+      } else if (action === "delete-item") {
+        handleDeleteItem(actionBtn.dataset.itemId);
       } else if (action === "review-claim") {
         navigateTo("review-claim", { claimId: actionBtn.dataset.claimId, returnTo: "my-reports" });
       } else if (action === "open-handover") {

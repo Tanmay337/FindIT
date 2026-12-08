@@ -111,9 +111,14 @@
       });
     }
 
-    async deleteItem(itemId) {
-      return this.request(`/items/${encodeURIComponent(itemId)}`, {
+    async deleteItem(itemId, requesterId = this.currentUserId) {
+      const effectiveRequester = requesterId || this.currentUserId || '';
+      const query = effectiveRequester
+        ? `?requesterId=${encodeURIComponent(effectiveRequester)}`
+        : '';
+      return this.request(`/items/${encodeURIComponent(itemId)}${query}`, {
         method: 'DELETE',
+        headers: effectiveRequester ? { 'X-User-Id': effectiveRequester } : {},
       });
     }
 

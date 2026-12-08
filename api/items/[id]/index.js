@@ -8,10 +8,12 @@
 const db = require('../../../lib/db');
 const {
   handlePreflight,
+  getRequestUrl,
   getRouteId,
   parseBody,
   generateId,
   mapItem,
+  isListingModerator,
   sendError,
 } = require('../../../lib/api-utils');
 
@@ -149,10 +151,56 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'DELETE') {
+      const url = getRequestUrl(req);
+      const body = await parseBody(req);
+      const requesterId =
+        (req.headers && (req.headers['x-user-id'] || req.headers['X-User-Id'])) ||
+        url.searchParams.get('requesterId') ||
+        (body && body.requesterId) ||
+        '';
+
+      if (!requesterId) {
+        return res.status(403).json({
+          success: false,
+          error: 'Only Arjun (MAINS-43712) has permission to remove listings.',
+        });
+      }
+
+      const userRes = await db.query(
+        'SELECT id, student_id FROM users WHERE id = $1 OR LOWER(student_id) = LOWER($1) LIMIT 1',
+        [String(requesterId).trim()]
+      );
+      const requester = userRes.rows[0] || { id: String(requesterId).trim() };
+
+      if (!isListingModerator(requester)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Only Arjun (MAINS-43712) has permission to remove listings.',
+        });
+      }
+
+      const claimsRes = await db.query('SELECT id FROM claims WHERE item_id = $1', [itemId]);
+      const claimIds = claimsRes.rows.map((row) => row.id);
+
+      const notifDeleteRes = await db.query(
+        `DELETE FROM notifications
+         WHERE target_id = $1
+            OR target_id = ANY($2::text[])
+            OR message ILIKE $3`,
+        [itemId, claimIds, `%${itemId}%`]
+      );
+
+      const claimsDeleteRes = await db.query('DELETE FROM claims WHERE item_id = $1', [itemId]);
       await db.query('DELETE FROM items WHERE id = $1', [itemId]);
+
       return res.status(200).json({
         success: true,
-        message: 'Item deleted successfully',
+        message: 'Listing and related data removed successfully',
+        data: {
+          itemId,
+          deletedClaimsCount: claimsDeleteRes.rowCount || 0,
+          deletedNotificationsCount: notifDeleteRes.rowCount || 0,
+        },
       });
     }
 
