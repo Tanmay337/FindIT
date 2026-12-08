@@ -535,7 +535,13 @@
     }
 
     const submitBtn = document.getElementById("btn-signin-submit");
-    if (submitBtn) submitBtn.disabled = true;
+    const btnText = submitBtn ? submitBtn.innerHTML : '';
+    
+    // Immediate loading state - prevent double submission
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span> Signing in...';
+    }
 
     try {
       const isHttp =
@@ -550,7 +556,11 @@
         }
         backendConnected = true;
         document.getElementById("signin-form").reset();
+        
+        // Parallelize initial data fetching after login
         await completeAuthLogin(authData.user, authData.token);
+        await hydrateFromBackend(); // This already uses Promise.all internally
+        
         showToast(`Welcome back, ${authData.user.name}!`, "success");
         return;
       }
@@ -565,11 +575,15 @@
       }
       document.getElementById("signin-form").reset();
       await completeAuthLogin(matched, "local_offline_token");
+      await hydrateFromBackend();
       showToast(`Signed in as ${matched.name} (Offline Demo).`, "success");
     } catch (err) {
       setAuthError("auth-signin-error", err.message || "Sign in failed.");
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = btnText || 'Sign In';
+      }
     }
   }
 
