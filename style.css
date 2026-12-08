@@ -3595,10 +3595,6 @@ code {
     justify-content: center;
   }
   
-  .landing-hero-visual {
-    order: -1;
-  }
-  
   .phone-frame {
     width: 260px;
     transform: none;

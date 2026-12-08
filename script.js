@@ -295,6 +295,13 @@
     return DEMO_USERS;
   }
 
+  function getItemsList(sourceState = state) {
+    if (sourceState && Array.isArray(sourceState.items)) {
+      return sourceState.items;
+    }
+    return [];
+  }
+
   function loadState() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
