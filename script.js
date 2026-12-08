@@ -3376,3 +3376,391 @@
     init();
   }
 })();
+
+/* ==========================================================================
+   FindIt — Liquid Glass & Scroll-Linked Landing Experience Engine
+   Pure Vanilla ES6+ | 60fps rAF Scroll Scrubbing, 3D Tilt, Count-Up & Canvas
+   ========================================================================== */
+
+function initLandingExperience() {
+  const landing = document.getElementById("landing-screen");
+  if (!landing || landing.dataset.experienceInit === "true") return;
+  landing.dataset.experienceInit = "true";
+
+  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let prefersReducedMotion = reducedMotionQuery.matches;
+
+  const header = document.getElementById("landing-header");
+  const heroPhone = document.getElementById("hero-phone-mockup");
+  const workflowSection = document.getElementById("landing-workflow");
+  const statsSection = document.getElementById("landing-stats");
+  const canvas = document.getElementById("landing-ambient-canvas");
+
+  /* ------------------------------------------------------------------------
+     1. Scroll-Scrubbed Progress, Hero Parallax & Workflow Timeline (60fps rAF)
+     ------------------------------------------------------------------------ */
+  let targetScrollTop = 0;
+  let currentScrollTop = 0;
+  let scrollRafId = null;
+
+  function clamp(value, min, max) {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function updateScrollDrivenStyles(scrollTop) {
+    const maxScroll = Math.max(landing.scrollHeight - landing.clientHeight, 1);
+    const progress = clamp(scrollTop / maxScroll, 0, 1);
+
+    landing.style.setProperty("--scroll-progress", progress.toFixed(4));
+    landing.style.setProperty("--scroll-px", `${scrollTop.toFixed(1)}px`);
+
+    if (header) {
+      header.classList.toggle("is-scrolled", scrollTop > 24);
+    }
+
+    if (!prefersReducedMotion) {
+      const heroProgress = clamp(scrollTop / Math.max(landing.clientHeight, 600), 0, 1.35);
+      landing.style.setProperty("--hero-parallax", heroProgress.toFixed(4));
+
+      if (workflowSection) {
+        const rect = workflowSection.getBoundingClientRect();
+        const viewH = landing.clientHeight || window.innerHeight;
+        const raw = (viewH * 0.82 - rect.top) / (rect.height + viewH * 0.25);
+        const wfProgress = clamp(raw, 0.08, 1);
+        workflowSection.style.setProperty("--workflow-progress", wfProgress.toFixed(4));
+      }
+    }
+  }
+
+  function animateScrollFrame() {
+    if (prefersReducedMotion) {
+      currentScrollTop = targetScrollTop;
+      updateScrollDrivenStyles(currentScrollTop);
+      scrollRafId = null;
+      return;
+    }
+
+    const diff = targetScrollTop - currentScrollTop;
+    currentScrollTop += diff * 0.14;
+
+    if (Math.abs(diff) < 0.35) {
+      currentScrollTop = targetScrollTop;
+      updateScrollDrivenStyles(currentScrollTop);
+      scrollRafId = null;
+      return;
+    }
+
+    updateScrollDrivenStyles(currentScrollTop);
+    scrollRafId = window.requestAnimationFrame(animateScrollFrame);
+  }
+
+  function onLandingScroll() {
+    targetScrollTop = landing.scrollTop;
+    if (!scrollRafId) {
+      scrollRafId = window.requestAnimationFrame(animateScrollFrame);
+    }
+  }
+
+  landing.addEventListener("scroll", onLandingScroll, { passive: true });
+  updateScrollDrivenStyles(landing.scrollTop);
+
+  /* ------------------------------------------------------------------------
+     2. 3D Hero Phone Parallax & Cursor Specular Sheen
+     ------------------------------------------------------------------------ */
+  const heroSection = landing.querySelector(".landing-hero");
+  if (heroSection && heroPhone) {
+    heroSection.addEventListener("pointermove", (event) => {
+      if (prefersReducedMotion || event.pointerType === "touch") return;
+      const rect = heroSection.getBoundingClientRect();
+      const nx = (event.clientX - rect.left) / rect.width - 0.5;
+      const ny = (event.clientY - rect.top) / rect.height - 0.5;
+
+      const tiltY = clamp(nx * 18, -12, 12);
+      const tiltX = clamp(-ny * 14, -10, 10);
+
+      heroPhone.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
+      heroPhone.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
+      heroPhone.style.setProperty("--sheen-x", `${((nx + 0.5) * 100).toFixed(1)}%`);
+      heroPhone.style.setProperty("--sheen-y", `${((ny + 0.5) * 100).toFixed(1)}%`);
+    });
+
+    heroSection.addEventListener("pointerleave", () => {
+      heroPhone.style.setProperty("--tilt-x", "5deg");
+      heroPhone.style.setProperty("--tilt-y", "-8deg");
+      heroPhone.style.setProperty("--sheen-x", "28%");
+      heroPhone.style.setProperty("--sheen-y", "18%");
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     3. Interactive 3D Tilt Cards + Cursor-Tracking Radial Spotlight
+     ------------------------------------------------------------------------ */
+  landing.querySelectorAll(".tilt-card").forEach((card) => {
+    card.addEventListener("pointermove", (event) => {
+      if (prefersReducedMotion || event.pointerType === "touch") return;
+      const rect = card.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const px = (x / rect.width) * 100;
+      const py = (y / rect.height) * 100;
+
+      const rotateY = ((x / rect.width) - 0.5) * 9;
+      const rotateX = -((y / rect.height) - 0.5) * 9;
+
+      card.style.setProperty("--mouse-x", `${px.toFixed(1)}%`);
+      card.style.setProperty("--mouse-y", `${py.toFixed(1)}%`);
+      card.style.setProperty("--spotlight-opacity", "1");
+      card.style.transform = `perspective(900px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-4px)`;
+    });
+
+    card.addEventListener("pointerleave", () => {
+      card.style.setProperty("--spotlight-opacity", "0");
+      card.style.transform = "";
+    });
+  });
+
+  /* ------------------------------------------------------------------------
+     4. Magnetic Hover Buttons
+     ------------------------------------------------------------------------ */
+  landing.querySelectorAll(".magnetic-btn").forEach((btn) => {
+    btn.addEventListener("pointermove", (event) => {
+      if (prefersReducedMotion || event.pointerType === "touch") return;
+      const rect = btn.getBoundingClientRect();
+      const dx = (event.clientX - (rect.left + rect.width / 2)) * 0.22;
+      const dy = (event.clientY - (rect.top + rect.height / 2)) * 0.22;
+      btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+    });
+
+    btn.addEventListener("pointerleave", () => {
+      btn.style.transform = "";
+    });
+  });
+
+  /* ------------------------------------------------------------------------
+     5. Staggered Scroll Reveals & Animated Count-Up Stats
+     ------------------------------------------------------------------------ */
+  let statsAnimated = false;
+
+  function animateStatValue(el) {
+    const rawText = (el.textContent || "0").replace(/[^0-9]/g, "");
+    const target = parseInt(rawText, 10);
+    if (Number.isNaN(target) || target <= 0 || prefersReducedMotion) return;
+
+    const duration = 950;
+    const startTime = performance.now();
+
+    function step(now) {
+      const elapsed = now - startTime;
+      const t = clamp(elapsed / duration, 0, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = Math.round(eased * target).toLocaleString();
+      if (t < 1) {
+        window.requestAnimationFrame(step);
+      } else {
+        el.textContent = target.toLocaleString();
+      }
+    }
+
+    el.textContent = "0";
+    window.requestAnimationFrame(step);
+  }
+
+  function triggerStatsCountUp() {
+    if (statsAnimated || !statsSection) return;
+    statsAnimated = true;
+    statsSection.querySelectorAll("[data-countup]").forEach(animateStatValue);
+  }
+
+  const revealTargets = landing.querySelectorAll(".reveal-on-scroll");
+  if ("IntersectionObserver" in window && !prefersReducedMotion) {
+    const revealObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { root: landing, threshold: 0.14, rootMargin: "0px 0px -32px 0px" }
+    );
+
+    revealTargets.forEach((el) => {
+      if (!el.classList.contains("is-visible")) {
+        revealObserver.observe(el);
+      }
+    });
+
+    if (statsSection) {
+      const statsObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              triggerStatsCountUp();
+              statsObserver.unobserve(entry.target);
+            }
+          });
+        },
+        { root: landing, threshold: 0.25 }
+      );
+      statsObserver.observe(statsSection);
+    }
+  } else {
+    revealTargets.forEach((el) => el.classList.add("is-visible"));
+  }
+
+  /* ------------------------------------------------------------------------
+     6. Subtle Interactive Ambient Particle Mesh Canvas
+     ------------------------------------------------------------------------ */
+  let canvasRafId = null;
+  let particles = [];
+  const pointer = { x: -9999, y: -9999 };
+
+  function getCanvasPalette() {
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    return {
+      node: isDark ? "rgba(129, 140, 248, 0.55)" : "rgba(79, 70, 229, 0.35)",
+      nodeAlt: isDark ? "rgba(34, 211, 238, 0.5)" : "rgba(8, 145, 178, 0.32)",
+      line: isDark ? "rgba(129, 140, 248, 0.14)" : "rgba(79, 70, 229, 0.09)"
+    };
+  }
+
+  function resizeCanvas() {
+    if (!canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const count = width < 768 ? 22 : 40;
+    particles = Array.from({ length: count }, (_, idx) => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      vx: (Math.random() - 0.5) * 0.35,
+      vy: (Math.random() - 0.5) * 0.35,
+      r: 1.4 + Math.random() * 1.8,
+      alt: idx % 3 === 0
+    }));
+  }
+
+  function drawAmbientCanvas() {
+    if (!canvas || landing.hidden || prefersReducedMotion) {
+      canvasRafId = null;
+      return;
+    }
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const palette = getCanvasPalette();
+
+    ctx.clearRect(0, 0, width, height);
+
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+
+      if (p.x < 0 || p.x > width) p.vx *= -1;
+      if (p.y < 0 || p.y > height) p.vy *= -1;
+
+      const dxMouse = pointer.x - p.x;
+      const dyMouse = pointer.y - p.y;
+      const distMouse = Math.hypot(dxMouse, dyMouse);
+      if (distMouse > 0 && distMouse < 140) {
+        p.x -= (dxMouse / distMouse) * 0.45;
+        p.y -= (dyMouse / distMouse) * 0.45;
+      }
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.alt ? palette.nodeAlt : palette.node;
+      ctx.fill();
+
+      for (let j = i + 1; j < particles.length; j += 1) {
+        const q = particles[j];
+        const dist = Math.hypot(p.x - q.x, p.y - q.y);
+        if (dist < 130) {
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.strokeStyle = palette.line;
+          ctx.lineWidth = 1 - dist / 130;
+          ctx.stroke();
+        }
+      }
+    }
+
+    canvasRafId = window.requestAnimationFrame(drawAmbientCanvas);
+  }
+
+  function startCanvasIfVisible() {
+    if (!canvas || landing.hidden || prefersReducedMotion || canvasRafId) return;
+    if (particles.length === 0) resizeCanvas();
+    canvasRafId = window.requestAnimationFrame(drawAmbientCanvas);
+  }
+
+  landing.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+  });
+
+  landing.addEventListener("pointerleave", () => {
+    pointer.x = -9999;
+    pointer.y = -9999;
+  });
+
+  window.addEventListener("resize", () => {
+    if (!landing.hidden) {
+      resizeCanvas();
+      updateScrollDrivenStyles(landing.scrollTop);
+    }
+  });
+
+  /* ------------------------------------------------------------------------
+     7. Lifecycle Sync when #landing-screen toggles [hidden] or motion pref
+     ------------------------------------------------------------------------ */
+  const visibilityObserver = new MutationObserver(() => {
+    if (!landing.hidden) {
+      statsAnimated = false;
+      landing.scrollTop = 0;
+      targetScrollTop = 0;
+      currentScrollTop = 0;
+      updateScrollDrivenStyles(0);
+      startCanvasIfVisible();
+    } else if (canvasRafId) {
+      window.cancelAnimationFrame(canvasRafId);
+      canvasRafId = null;
+    }
+  });
+
+  visibilityObserver.observe(landing, { attributes: true, attributeFilter: ["hidden"] });
+
+  if (typeof reducedMotionQuery.addEventListener === "function") {
+    reducedMotionQuery.addEventListener("change", (event) => {
+      prefersReducedMotion = event.matches;
+      if (prefersReducedMotion && canvasRafId) {
+        window.cancelAnimationFrame(canvasRafId);
+        canvasRafId = null;
+      } else {
+        startCanvasIfVisible();
+      }
+    });
+  }
+
+  startCanvasIfVisible();
+}
+
+window.initLandingExperience = initLandingExperience;
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initLandingExperience);
+} else {
+  initLandingExperience();
+}

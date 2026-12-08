@@ -173,11 +173,25 @@
 
   <!-- Landing Page (Public) -->
   <section id="landing-screen" class="landing-screen" aria-labelledby="landing-heading" hidden>
-    <header class="landing-header">
-      <div class="landing-nav">
+    <!-- Scroll-Scrubbed Top Progress Bar -->
+    <div class="landing-scroll-progress" aria-hidden="true">
+      <div class="landing-scroll-progress-bar"></div>
+    </div>
+
+    <!-- Ambient Interactive Canvas + Aurora Mesh -->
+    <div class="landing-ambient-layer" aria-hidden="true">
+      <canvas id="landing-ambient-canvas" class="landing-ambient-canvas"></canvas>
+      <div class="landing-ambient-grid"></div>
+      <div class="aurora-orb aurora-orb--indigo"></div>
+      <div class="aurora-orb aurora-orb--cyan"></div>
+      <div class="aurora-orb aurora-orb--amber"></div>
+    </div>
+
+    <header class="landing-header" id="landing-header">
+      <div class="landing-nav glass-pill">
         <a href="#" class="landing-brand" data-nav="landing" aria-label="FindIt Home">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               <path d="M11 8v6"></path>
@@ -189,18 +203,20 @@
             <small>Campus Lost &amp; Found</small>
           </span>
         </a>
-        <nav class="landing-nav-links">
-          <button type="button" class="btn btn-secondary btn-sm" data-scroll-to="landing-workflow">How It Works</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-scroll-to="landing-stats">Stats</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-scroll-to="landing-preview">Campus Zones</button>
-          <button type="button" class="btn btn-ghost btn-sm theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle dark mode">
+
+        <nav class="landing-nav-links" aria-label="Landing sections">
+          <button type="button" class="landing-nav-link" data-scroll-to="landing-workflow">How It Works</button>
+          <button type="button" class="landing-nav-link" data-scroll-to="landing-stats">Stats</button>
+          <button type="button" class="landing-nav-link" data-scroll-to="landing-preview">Campus Zones</button>
+          <button type="button" class="icon-btn glass-pill theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle dark mode">
             <span class="theme-icon" aria-hidden="true"></span>
           </button>
         </nav>
+
         <div class="landing-nav-cta">
-          <button type="button" class="btn btn-secondary btn-sm" data-auth-tab="signin" id="landing-signin-btn">Sign In</button>
-          <button type="button" class="btn btn-primary btn-sm" data-auth-tab="signup" id="landing-signup-btn">Get Started</button>
-          <button type="button" id="btn-landing-menu" class="icon-btn landing-mobile-menu-btn" aria-label="Toggle landing menu" aria-controls="landing-mobile-menu" aria-expanded="false">
+          <button type="button" class="btn btn-sm liquid-glass-btn liquid-glass-btn--secondary magnetic-btn" data-auth-tab="signin" id="landing-signin-btn">Sign In</button>
+          <button type="button" class="btn btn-sm liquid-glass-btn liquid-glass-btn--primary magnetic-btn" data-auth-tab="signup" id="landing-signup-btn">Get Started</button>
+          <button type="button" id="btn-landing-menu" class="icon-btn glass-pill landing-mobile-menu-btn" aria-label="Toggle landing menu" aria-controls="landing-mobile-menu" aria-expanded="false">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="3" y1="6" x2="21" y2="6"></line>
               <line x1="3" y1="12" x2="21" y2="12"></line>
@@ -209,7 +225,8 @@
           </button>
         </div>
       </div>
-      <div id="landing-mobile-menu" class="landing-mobile-menu" hidden>
+
+      <div id="landing-mobile-menu" class="landing-mobile-menu glass-panel" hidden>
         <button type="button" class="btn btn-secondary btn-sm btn-block" data-scroll-to="landing-workflow">How It Works</button>
         <button type="button" class="btn btn-secondary btn-sm btn-block" data-scroll-to="landing-stats">Stats</button>
         <button type="button" class="btn btn-secondary btn-sm btn-block" data-scroll-to="landing-preview">Campus Zones</button>
@@ -218,8 +235,8 @@
           <span class="theme-label">Dark Mode</span>
         </button>
         <div class="landing-mobile-menu-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-auth-tab="signin">Sign In</button>
-          <button type="button" class="btn btn-primary btn-sm" data-auth-tab="signup">Get Started</button>
+          <button type="button" class="btn btn-sm liquid-glass-btn liquid-glass-btn--secondary" data-auth-tab="signin">Sign In</button>
+          <button type="button" class="btn btn-sm liquid-glass-btn liquid-glass-btn--primary" data-auth-tab="signup">Get Started</button>
         </div>
       </div>
     </header>
@@ -227,45 +244,84 @@
     <div class="landing-main">
       <!-- Hero Section -->
       <section class="landing-hero" aria-labelledby="landing-heading">
-        <div class="landing-hero-content">
-          <span class="landing-eyebrow">Centralized Campus Noticeboard</span>
-          <h1 id="landing-heading">Find lost belongings without running across campus.</h1>
+        <div class="landing-hero-content reveal-on-scroll is-visible">
+          <span class="landing-eyebrow glass-pill">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            Centralized Campus Noticeboard
+          </span>
+          <h1 id="landing-heading">
+            Find lost belongings <span class="hero-gradient-text">without running</span> across campus.
+          </h1>
           <p class="landing-hero-subtitle">
-            Search one shared record across campus buildings, check exact custody status, 
+            Search one shared record across campus buildings, check exact custody status,
             and verify ownership privately — all from your phone.
           </p>
           <div class="landing-hero-cta">
-            <button type="button" class="btn btn-primary btn-lg" data-auth-tab="signup" id="hero-get-started">
+            <button type="button" class="btn btn-lg liquid-glass-btn liquid-glass-btn--primary magnetic-btn" data-auth-tab="signup" id="hero-get-started">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
               <span>Get Started Free</span>
             </button>
-            <button type="button" class="btn btn-secondary btn-lg" data-auth-tab="signin" id="hero-signin">
+            <button type="button" class="btn btn-lg liquid-glass-btn liquid-glass-btn--secondary magnetic-btn" data-auth-tab="signin" id="hero-signin">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-                <polyline points="10 17 15 12 10 7"></path>
+                <polyline points="10 17 15 12 10 7"></polyline>
                 <line x1="15" y1="12" x2="3" y2="12"></line>
               </svg>
               <span>Sign In</span>
             </button>
           </div>
-          <p class="landing-trust-badge">No credit card required · Student ID only · 30-second setup</p>
+          <p class="landing-trust-badge glass-pill">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              <polyline points="9 12 11 14 15 10"></polyline>
+            </svg>
+            No credit card required · Student ID only · 30-second setup
+          </p>
         </div>
+
         <div class="landing-hero-visual" aria-hidden="true">
-          <div class="hero-phone-mockup">
+          <div class="hero-stage-glow"></div>
+          <div class="hero-phone-mockup" id="hero-phone-mockup">
+            <div class="floating-badge floating-badge--finder glass-panel">
+              <span class="floating-badge-dot"></span>
+              <div>
+                <strong>Held by Finder</strong>
+                <small>Private Q&amp;A locked</small>
+              </div>
+            </div>
+
+            <div class="floating-badge floating-badge--guard glass-panel">
+              <span class="floating-badge-dot"></span>
+              <div>
+                <strong>At Guard Booth</strong>
+                <small>Science Block Desk</small>
+              </div>
+            </div>
+
+            <div class="floating-badge floating-badge--bench glass-panel">
+              <span class="floating-badge-dot"></span>
+              <div>
+                <strong>Left on Bench</strong>
+                <small>Live campus sighting</small>
+              </div>
+            </div>
+
             <div class="phone-frame">
+              <div class="phone-specular"></div>
               <div class="phone-screen">
                 <div class="mock-status-bar">
                   <span class="mock-time">9:41</span>
+                  <span class="mock-notch"></span>
                   <div class="mock-signals">
                     <span></span><span></span><span></span><span></span>
                   </div>
                 </div>
                 <div class="mock-app-content">
                   <div class="mock-search-bar">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                     <span>Search items, zones, categories...</span>
                   </div>
                   <div class="mock-item-cards">
@@ -286,10 +342,10 @@
                     </div>
                   </div>
                   <div class="mock-bottom-nav">
-                    <button class="mock-nav-item active"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path></svg></button>
-                    <button class="mock-nav-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></button>
-                    <button class="mock-nav-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg></button>
-                    <button class="mock-nav-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></button>
+                    <button type="button" class="mock-nav-item active" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path></svg></button>
+                    <button type="button" class="mock-nav-item" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></button>
+                    <button type="button" class="mock-nav-item" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg></button>
+                    <button type="button" class="mock-nav-item" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></button>
                   </div>
                 </div>
               </div>
@@ -300,40 +356,54 @@
 
       <!-- 3-Step Workflow -->
       <section id="landing-workflow" class="landing-workflow" aria-labelledby="workflow-heading">
-        <div class="landing-section-header">
+        <div class="landing-section-header reveal-on-scroll">
+          <span class="landing-section-eyebrow glass-pill">Verified Custody Flow</span>
           <h2 id="workflow-heading">How FindIt Works</h2>
           <p class="landing-section-subtitle">Designed around student feedback to stop wasted trips and prevent false claims.</p>
         </div>
+
+        <div class="workflow-timeline-track" aria-hidden="true">
+          <div class="workflow-timeline-fill"></div>
+        </div>
+
         <div class="workflow-steps">
-          <article class="workflow-step">
-            <div class="workflow-step-num">1</div>
-            <div class="workflow-step-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
+          <article class="workflow-step glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 0ms;">
+            <div class="workflow-step-head">
+              <div class="workflow-step-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </div>
+              <div class="workflow-step-num">1</div>
             </div>
             <h3>Report Found Item</h3>
             <p>Log a vague public title and lock identifying marks behind a secret question. Photos stay hidden.</p>
           </article>
-          <article class="workflow-step">
-            <div class="workflow-step-num">2</div>
-            <div class="workflow-step-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                <polyline points="9 12 11 14 15 10"></polyline>
-              </svg>
+
+          <article class="workflow-step glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 110ms;">
+            <div class="workflow-step-head">
+              <div class="workflow-step-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <polyline points="9 12 11 14 15 10"></polyline>
+                </svg>
+              </div>
+              <div class="workflow-step-num">2</div>
             </div>
             <h3>Private Verification</h3>
             <p>Owners answer the finder's secret question. No public photos or comments where scammers can guess.</p>
           </article>
-          <article class="workflow-step">
-            <div class="workflow-step-num">3</div>
-            <div class="workflow-step-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
-              </svg>
+
+          <article class="workflow-step glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 220ms;">
+            <div class="workflow-step-head">
+              <div class="workflow-step-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+              </div>
+              <div class="workflow-step-num">3</div>
             </div>
             <h3>Safe Campus Handover</h3>
             <p>Approved claims unlock private pickup details. Meet at guard booths or designated spots with campus ID.</p>
@@ -343,50 +413,55 @@
 
       <!-- Live Campus Stats -->
       <section id="landing-stats" class="landing-stats" aria-labelledby="stats-heading">
-        <div class="landing-section-header">
+        <div class="landing-section-header reveal-on-scroll">
+          <span class="landing-section-eyebrow glass-pill">Live Telemetry</span>
           <h2 id="stats-heading">Campus Recovery Stats</h2>
           <p class="landing-section-subtitle">Real-time numbers from the FindIt network.</p>
         </div>
+
         <div class="landing-stats-grid">
-          <article class="landing-stat-card">
+          <article class="landing-stat-card glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 0ms;">
             <div class="landing-stat-icon stat-icon-blue" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                 <polyline points="14 2 14 8 20 8"></polyline>
               </svg>
             </div>
             <div class="landing-stat-body">
-              <strong id="landing-stat-total" class="landing-stat-value">0</strong>
+              <strong id="landing-stat-total" class="landing-stat-value" data-countup>0</strong>
               <span class="landing-stat-label">Total Reports</span>
             </div>
           </article>
-          <article class="landing-stat-card">
+
+          <article class="landing-stat-card glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 80ms;">
             <div class="landing-stat-icon stat-icon-amber" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10"></circle>
                 <polyline points="12 6 12 12 16 14"></polyline>
               </svg>
             </div>
             <div class="landing-stat-body">
-              <strong id="landing-stat-active" class="landing-stat-value">0</strong>
+              <strong id="landing-stat-active" class="landing-stat-value" data-countup>0</strong>
               <span class="landing-stat-label">Active Listings</span>
             </div>
           </article>
-          <article class="landing-stat-card">
+
+          <article class="landing-stat-card glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 160ms;">
             <div class="landing-stat-icon stat-icon-green" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
                 <polyline points="22 4 12 14.01 9 11.01"></polyline>
               </svg>
             </div>
             <div class="landing-stat-body">
-              <strong id="landing-stat-recovered" class="landing-stat-value">0</strong>
+              <strong id="landing-stat-recovered" class="landing-stat-value" data-countup>0</strong>
               <span class="landing-stat-label">Recovered Items</span>
             </div>
           </article>
-          <article class="landing-stat-card">
+
+          <article class="landing-stat-card glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 240ms;">
             <div class="landing-stat-icon stat-icon-purple" aria-hidden="true">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                 <circle cx="9" cy="7" r="4"></circle>
                 <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
@@ -394,7 +469,7 @@
               </svg>
             </div>
             <div class="landing-stat-body">
-              <strong id="landing-stat-users" class="landing-stat-value">0</strong>
+              <strong id="landing-stat-users" class="landing-stat-value" data-countup>0</strong>
               <span class="landing-stat-label">Campus Students</span>
             </div>
           </article>
@@ -403,18 +478,20 @@
 
       <!-- Recent Categories/Zones Preview -->
       <section id="landing-preview" class="landing-preview" aria-labelledby="preview-heading">
-        <div class="landing-section-header">
+        <div class="landing-section-header reveal-on-scroll">
+          <span class="landing-section-eyebrow glass-pill">Campus Coverage</span>
           <h2 id="preview-heading">What's Being Found on Campus</h2>
           <p class="landing-section-subtitle">Browse active categories and zones — no login needed to see what's out there.</p>
         </div>
+
         <div class="landing-preview-grid">
-          <div class="landing-preview-categories">
+          <div class="landing-preview-categories glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 0ms;">
             <h3>Popular Categories</h3>
             <div id="landing-categories-list" class="category-chips">
               <!-- Populated dynamically -->
             </div>
           </div>
-          <div class="landing-preview-zones">
+          <div class="landing-preview-zones glass-card tilt-card reveal-on-scroll" style="--reveal-delay: 120ms;">
             <h3>Active Campus Zones</h3>
             <div id="landing-zones-list" class="zone-chips">
               <!-- Populated dynamically -->
@@ -424,13 +501,13 @@
       </section>
 
       <!-- Footer CTA -->
-      <section class="landing-footer-cta">
-        <div class="landing-cta-card">
+      <section class="landing-footer-cta reveal-on-scroll">
+        <div class="landing-cta-card glass-panel tilt-card">
           <h2>Ready to find your lost items?</h2>
-          <p>Join thousands of students using FindIt to recover lost belongings safely.</p>
+          <p>Join students across campus using FindIt to recover lost belongings privately and safely.</p>
           <div class="landing-cta-buttons">
-            <button type="button" class="btn btn-primary btn-lg" data-auth-tab="signup">Create Free Account</button>
-            <button type="button" class="btn btn-secondary btn-lg" data-auth-tab="signin">Sign In</button>
+            <button type="button" class="btn btn-lg liquid-glass-btn liquid-glass-btn--primary magnetic-btn" data-auth-tab="signup">Create Free Account</button>
+            <button type="button" class="btn btn-lg liquid-glass-btn liquid-glass-btn--secondary magnetic-btn" data-auth-tab="signin">Sign In</button>
           </div>
         </div>
       </section>
@@ -440,7 +517,7 @@
       <div class="landing-footer-content">
         <div class="landing-footer-brand">
           <span class="brand-mark" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               <path d="M11 8v6"></path>
@@ -449,10 +526,10 @@
           </span>
           <span>FindIt Campus Lost &amp; Found</span>
         </div>
-        <nav class="landing-footer-links">
-          <a href="#">Privacy</a>
-          <a href="#">Terms</a>
-          <a href="#">Contact</a>
+        <nav class="landing-footer-links" aria-label="Footer links">
+          <a href="#" data-scroll-to="landing-workflow">How It Works</a>
+          <a href="#" data-scroll-to="landing-stats">Stats</a>
+          <a href="#" data-scroll-to="landing-preview">Campus Zones</a>
         </nav>
         <p class="landing-copyright">© 2026 FindIt. Built for campus communities.</p>
       </div>
