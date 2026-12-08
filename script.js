@@ -3619,9 +3619,9 @@ function initLandingExperience() {
   function getCanvasPalette() {
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     return {
-      node: isDark ? "rgba(129, 140, 248, 0.55)" : "rgba(79, 70, 229, 0.35)",
-      nodeAlt: isDark ? "rgba(34, 211, 238, 0.5)" : "rgba(8, 145, 178, 0.32)",
-      line: isDark ? "rgba(129, 140, 248, 0.14)" : "rgba(79, 70, 229, 0.09)"
+      node: isDark ? "rgba(226, 114, 125, 0.48)" : "rgba(139, 30, 43, 0.28)",
+      nodeAlt: isDark ? "rgba(212, 163, 89, 0.45)" : "rgba(138, 90, 25, 0.26)",
+      line: isDark ? "rgba(226, 114, 125, 0.14)" : "rgba(139, 30, 43, 0.09)"
     };
   }
 
