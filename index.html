@@ -7,7 +7,7 @@
   <title>FindIt — Campus Lost &amp; Found System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Grenze+Gotisch:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
     (function () {
       try {
@@ -245,16 +245,12 @@
       <!-- Hero Section -->
       <section class="landing-hero" aria-labelledby="landing-heading">
         <div class="landing-hero-content reveal-on-scroll is-visible">
-          <span class="landing-eyebrow glass-pill">
-            <span class="eyebrow-dot" aria-hidden="true"></span>
-            Centralized Campus Noticeboard
-          </span>
           <h1 id="landing-heading">
-            Find lost belongings <span class="hero-gradient-text">without running</span> across campus.
+            Find lost belongings <span class="hero-gothic-accent">without running</span> across campus.
           </h1>
           <p class="landing-hero-subtitle">
-            Search one shared record across campus buildings, check exact custody status,
-            and verify ownership privately — all from your phone.
+            One centralized campus noticeboard across every building—check exact custody status,
+            and verify ownership privately from your phone.
           </p>
           <div class="landing-hero-cta">
             <button type="button" class="btn btn-lg liquid-glass-btn liquid-glass-btn--primary magnetic-btn" data-auth-tab="signup" id="hero-get-started">
@@ -357,7 +353,6 @@
       <!-- 3-Step Workflow -->
       <section id="landing-workflow" class="landing-workflow" aria-labelledby="workflow-heading">
         <div class="landing-section-header reveal-on-scroll">
-          <span class="landing-section-eyebrow glass-pill">Verified Custody Flow</span>
           <h2 id="workflow-heading">How FindIt Works</h2>
           <p class="landing-section-subtitle">Designed around student feedback to stop wasted trips and prevent false claims.</p>
         </div>
@@ -414,7 +409,6 @@
       <!-- Live Campus Stats -->
       <section id="landing-stats" class="landing-stats" aria-labelledby="stats-heading">
         <div class="landing-section-header reveal-on-scroll">
-          <span class="landing-section-eyebrow glass-pill">Live Telemetry</span>
           <h2 id="stats-heading">Campus Recovery Stats</h2>
           <p class="landing-section-subtitle">Real-time numbers from the FindIt network.</p>
         </div>
@@ -479,7 +473,6 @@
       <!-- Recent Categories/Zones Preview -->
       <section id="landing-preview" class="landing-preview" aria-labelledby="preview-heading">
         <div class="landing-section-header reveal-on-scroll">
-          <span class="landing-section-eyebrow glass-pill">Campus Coverage</span>
           <h2 id="preview-heading">What's Being Found on Campus</h2>
           <p class="landing-section-subtitle">Browse active categories and zones — no login needed to see what's out there.</p>
         </div>
@@ -503,7 +496,7 @@
       <!-- Footer CTA -->
       <section class="landing-footer-cta reveal-on-scroll">
         <div class="landing-cta-card glass-panel tilt-card">
-          <h2>Ready to find your lost items?</h2>
+          <h2>Ready to find your <span class="hero-gothic-accent">lost items</span>?</h2>
           <p>Join students across campus using FindIt to recover lost belongings privately and safely.</p>
           <div class="landing-cta-buttons">
             <button type="button" class="btn btn-lg liquid-glass-btn liquid-glass-btn--primary magnetic-btn" data-auth-tab="signup">Create Free Account</button>
@@ -524,7 +517,7 @@
               <path d="M8 11h6"></path>
             </svg>
           </span>
-          <span>FindIt Campus Lost &amp; Found</span>
+          <span class="footer-brand-name"><strong>FindIt</strong> Campus Lost &amp; Found</span>
         </div>
         <nav class="landing-footer-links" aria-label="Footer links">
           <a href="#" data-scroll-to="landing-workflow">How It Works</a>
@@ -720,8 +713,7 @@
         <section id="view-home" class="view is-active" data-view="home" aria-labelledby="home-heading">
           <div class="hero-card">
             <div class="hero-content">
-              <span class="eyebrow-badge">Centralized Campus Noticeboard</span>
-              <h1 id="home-heading">Find lost belongings without running across campus.</h1>
+              <h1 id="home-heading">Find lost belongings <span class="hero-gothic-accent">without running</span> across campus.</h1>
               <p class="hero-subtitle">
                 Signed in as <strong id="home-welcome-name">Tanmay Gupta</strong>. Search one shared record across campus buildings, check exact custody status, and verify ownership privately.
               </p>
@@ -988,7 +980,7 @@
                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
               </svg>
             </div>
-            <h3>No matching items found</h3>
+            <h2>No matching items found</h2>
             <p>Try clearing one or more filters, searching with a broader keyword, or checking Recovered Records.</p>
             <div class="empty-actions">
               <button type="button" id="btn-empty-clear-filters" class="btn btn-secondary">Clear All Filters</button>
@@ -1167,7 +1159,7 @@
             <!-- Helpful Side Guidance -->
             <aside class="report-guidance">
               <div class="card guidance-card">
-                <h3>Why keep titles vague?</h3>
+                <h2>Why keep titles vague?</h2>
                 <p>During campus research, finders reported that naming exact brands or posting public photos attracted false claims and troll messages.</p>
                 <ul class="checklist">
                   <li><strong>Good title:</strong> &ldquo;Black Charger&rdquo; or &ldquo;Earbuds Case&rdquo;</li>
@@ -1177,7 +1169,7 @@
               </div>
 
               <div class="card guidance-card">
-                <h3>Custody Badge Guide</h3>
+                <h2>Custody Badge Guide</h2>
                 <ul class="custody-legend">
                   <li>
                     <span class="badge badge-custody-finder">Held by Finder</span>
@@ -1276,7 +1268,6 @@
               <!-- Ownership Verification Form (revealed when Claim This Item is clicked) -->
               <form id="claim-form" class="claim-form" novalidate hidden>
                 <div class="verify-header">
-                  <span class="eyebrow-badge">Ownership Verification</span>
                   <h2>Verify Ownership</h2>
                 </div>
 
@@ -1549,7 +1540,7 @@
           </div>
 
           <div id="my-reports-empty" class="empty-state" hidden>
-            <h3>No reports in this view</h3>
+            <h2>No reports in this view</h2>
             <p>When you report a found item on campus, it will appear here along with any incoming claims to review.</p>
             <button type="button" class="btn btn-primary" data-nav="report">Report Found Item</button>
           </div>
@@ -1579,7 +1570,7 @@
           </div>
 
           <div id="my-claims-empty" class="empty-state" hidden>
-            <h3>No claims in this view</h3>
+            <h2>No claims in this view</h2>
             <p>Browse found items on campus and answer a finder&rsquo;s secret question to submit an ownership claim.</p>
             <button type="button" class="btn btn-primary" data-nav="browse">Browse Found Items</button>
           </div>
