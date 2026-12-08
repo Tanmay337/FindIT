@@ -483,6 +483,7 @@
 
   function showAuthScreen(tab = "signin") {
     closeSidebar();
+    closeLandingMenu();
     closeNotificationsPanel();
     closeConfirmModal();
 
@@ -502,6 +503,7 @@
   }
 
   function showAppShell() {
+    closeLandingMenu();
     const landingScreen = document.getElementById("landing-screen");
     const authScreen = document.getElementById("auth-screen");
     const appShell = document.getElementById("app-shell");
@@ -984,21 +986,55 @@
      Sidebar & Notifications Drawer Controls
      ------------------------------------------------------------------------ */
   function openSidebar() {
+    closeNotificationsPanel();
     const sidebar = document.getElementById("app-sidebar");
     const overlay = document.getElementById("sidebar-overlay");
     const btnOpen = document.getElementById("btn-open-sidebar");
+    if (!sidebar || !overlay || !btnOpen) return;
     sidebar.classList.add("is-open");
     overlay.hidden = false;
+    document.body.classList.add("sidebar-open");
     btnOpen.setAttribute("aria-expanded", "true");
+    const closeBtn = document.getElementById("btn-close-sidebar");
+    if (closeBtn && window.innerWidth <= 1024) {
+      closeBtn.focus();
+    }
   }
 
   function closeSidebar() {
     const sidebar = document.getElementById("app-sidebar");
     const overlay = document.getElementById("sidebar-overlay");
     const btnOpen = document.getElementById("btn-open-sidebar");
-    sidebar.classList.remove("is-open");
-    overlay.hidden = true;
-    btnOpen.setAttribute("aria-expanded", "false");
+    if (sidebar) sidebar.classList.remove("is-open");
+    if (overlay) overlay.hidden = true;
+    document.body.classList.remove("sidebar-open");
+    if (btnOpen) btnOpen.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleSidebar() {
+    const sidebar = document.getElementById("app-sidebar");
+    if (!sidebar) return;
+    if (sidebar.classList.contains("is-open")) {
+      closeSidebar();
+    } else {
+      openSidebar();
+    }
+  }
+
+  function closeLandingMenu() {
+    const menu = document.getElementById("landing-mobile-menu");
+    const btn = document.getElementById("btn-landing-menu");
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleLandingMenu() {
+    const menu = document.getElementById("landing-mobile-menu");
+    const btn = document.getElementById("btn-landing-menu");
+    if (!menu || !btn) return;
+    const isOpening = menu.hidden;
+    menu.hidden = !isOpening;
+    btn.setAttribute("aria-expanded", isOpening ? "true" : "false");
   }
 
   function openNotificationsPanel() {
@@ -2800,6 +2836,7 @@
      ------------------------------------------------------------------------ */
   function showLandingScreen() {
     closeSidebar();
+    closeLandingMenu();
     closeNotificationsPanel();
     closeConfirmModal();
 
@@ -2982,6 +3019,7 @@
 
       const scrollTarget = event.target.closest("[data-scroll-to]");
       if (scrollTarget) {
+        closeLandingMenu();
         const sectionEl = document.getElementById(scrollTarget.dataset.scrollTo);
         if (sectionEl) {
           sectionEl.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -3063,10 +3101,20 @@
       }
     });
 
-    // Sidebar mobile drawer
-    document.getElementById("btn-open-sidebar").addEventListener("click", openSidebar);
+    // Sidebar mobile drawer & landing mobile menu
+    document.getElementById("btn-open-sidebar").addEventListener("click", toggleSidebar);
     document.getElementById("btn-close-sidebar").addEventListener("click", closeSidebar);
     document.getElementById("sidebar-overlay").addEventListener("click", closeSidebar);
+
+    const landingMenuBtn = document.getElementById("btn-landing-menu");
+    if (landingMenuBtn) {
+      landingMenuBtn.addEventListener("click", toggleLandingMenu);
+    }
+
+    window.addEventListener("resize", () => {
+      if (window.innerWidth > 1024) closeSidebar();
+      if (window.innerWidth > 640) closeLandingMenu();
+    });
 
     // Notifications drawer
     document.getElementById("btn-notifications").addEventListener("click", () => {
@@ -3260,12 +3308,15 @@
     // Escape key closes overlays/modals
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
+      const landingMenu = document.getElementById("landing-mobile-menu");
       if (!document.getElementById("confirm-modal").hidden) {
         closeConfirmModal();
       } else if (!document.getElementById("notifications-panel").hidden) {
         closeNotificationsPanel();
       } else if (document.getElementById("app-sidebar").classList.contains("is-open")) {
         closeSidebar();
+      } else if (landingMenu && !landingMenu.hidden) {
+        closeLandingMenu();
       }
     });
   }

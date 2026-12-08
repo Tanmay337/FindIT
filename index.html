@@ -200,6 +200,26 @@
         <div class="landing-nav-cta">
           <button type="button" class="btn btn-secondary btn-sm" data-auth-tab="signin" id="landing-signin-btn">Sign In</button>
           <button type="button" class="btn btn-primary btn-sm" data-auth-tab="signup" id="landing-signup-btn">Get Started</button>
+          <button type="button" id="btn-landing-menu" class="icon-btn landing-mobile-menu-btn" aria-label="Toggle landing menu" aria-controls="landing-mobile-menu" aria-expanded="false">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="landing-mobile-menu" class="landing-mobile-menu" hidden>
+        <button type="button" class="btn btn-secondary btn-sm btn-block" data-scroll-to="landing-workflow">How It Works</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-block" data-scroll-to="landing-stats">Stats</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-block" data-scroll-to="landing-preview">Campus Zones</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-block theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle dark mode">
+          <span class="theme-icon" aria-hidden="true"></span>
+          <span class="theme-label">Dark Mode</span>
+        </button>
+        <div class="landing-mobile-menu-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-auth-tab="signin">Sign In</button>
+          <button type="button" class="btn btn-primary btn-sm" data-auth-tab="signup">Get Started</button>
         </div>
       </div>
     </header>
