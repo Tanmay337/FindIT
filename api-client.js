@@ -241,21 +241,7 @@
       });
     }
 
-    // ==================== AUTH OTP ====================
-
-    async sendOTP(data) {
-      return this.request('/auth/send-otp', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-    }
-
-    async verifyOTP(data) {
-      return this.request('/auth/verify-otp', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
-    }
+    // ==================== PASSWORD RESET ====================
 
     async resetPassword(data) {
       return this.request('/auth/reset-password', {

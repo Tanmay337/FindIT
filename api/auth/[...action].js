@@ -4,19 +4,14 @@
  * Routes handled:
  * - POST /api/auth/login
  * - POST /api/auth/signup
- * - POST /api/auth/send-otp
- * - POST /api/auth/verify-otp
  * - POST /api/auth/reset-password
  */
 
 const { handlePreflight, parseBody, sendError } = require('../../lib/api-utils');
-const { 
-  authenticateStudent, 
-  registerStudent, 
-  sendSignupOTP, 
-  verifySignupOTP, 
-  sendPasswordResetOTP, 
-  verifyPasswordResetOTP 
+const {
+  authenticateStudent,
+  registerStudent,
+  resetStudentPassword,
 } = require('../../lib/auth');
 
 module.exports = async function (req, res) {
@@ -30,13 +25,11 @@ module.exports = async function (req, res) {
       });
     }
 
-    // Extract action from query.action (array) or URL path
     let action = '';
     if (req.query && req.query.action) {
       action = Array.isArray(req.query.action) ? req.query.action[0] : req.query.action;
     } else {
-      const parts = req.url.split('?')[0].split('/').filter(Boolean);
-      // expected path: /api/auth/<action>
+      const parts = String(req.url || '').split('?')[0].split('/').filter(Boolean);
       const authIdx = parts.indexOf('auth');
       if (authIdx !== -1 && parts[authIdx + 1]) {
         action = parts[authIdx + 1];
@@ -47,84 +40,47 @@ module.exports = async function (req, res) {
 
     switch (action) {
       case 'login': {
-        const { studentId, password } = body;
-        if (!studentId || !password) {
-          return res.status(400).json({
+        const result = await authenticateStudent(body);
+        if (result.error) {
+          return res.status(result.status).json({
             success: false,
-            error: 'Student ID and password are required',
+            error: result.error,
           });
         }
-        const user = await authenticateStudent({ studentId, password });
-        return res.status(200).json({
+        return res.status(result.status).json({
           success: true,
-          data: user,
+          data: result.data,
           message: 'Sign in successful',
         });
       }
 
       case 'signup': {
-        const { name, studentId, department, email, phone, verificationMethod, password } = body;
-        if (!name || !studentId || !password) {
-          return res.status(400).json({
+        const result = await registerStudent(body);
+        if (result.error) {
+          return res.status(result.status).json({
             success: false,
-            error: 'Name, Student ID, and password are required',
+            error: result.error,
           });
         }
-        const user = await registerStudent({
-          name,
-          studentId,
-          department,
-          email,
-          phone,
-          verificationMethod,
-          password,
-        });
-        return res.status(201).json({
+        return res.status(result.status).json({
           success: true,
-          data: user,
-          message: 'Registration initiated. Verification OTP sent.',
-        });
-      }
-
-      case 'send-otp': {
-        const { purpose, ...payload } = body;
-        let outcome;
-        if (purpose === 'password_reset') {
-          outcome = await sendPasswordResetOTP(payload);
-        } else {
-          outcome = await sendSignupOTP(payload);
-        }
-        return res.status(200).json({
-          success: true,
-          data: outcome,
-          message: 'OTP sent successfully',
-        });
-      }
-
-      case 'verify-otp': {
-        const { purpose, ...payload } = body;
-        let outcome;
-        if (purpose === 'password_reset') {
-          outcome = await verifyPasswordResetOTP(payload);
-        } else {
-          outcome = await verifySignupOTP(payload);
-        }
-        return res.status(200).json({
-          success: true,
-          data: outcome,
-          message: 'OTP verified successfully',
+          data: result.data,
+          message: 'Account created successfully',
         });
       }
 
       case 'reset-password': {
-        const outcome = await verifyPasswordResetOTP({
-          ...body,
-          purpose: 'password_reset',
-        });
-        return res.status(200).json({
+        const result = await resetStudentPassword(body);
+        if (result.error) {
+          return res.status(result.status).json({
+            success: false,
+            error: result.error,
+          });
+        }
+        return res.status(result.status).json({
           success: true,
-          data: outcome,
-          message: 'Password reset successfully',
+          data: result.data,
+          message: result.data.message,
         });
       }
 

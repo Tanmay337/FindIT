@@ -10,35 +10,11 @@ CREATE TABLE IF NOT EXISTS users (
     student_id VARCHAR(50) NOT NULL UNIQUE,
     department VARCHAR(255),
     email VARCHAR(255),
-    phone VARCHAR(30),
-    verification_method VARCHAR(20),
-    is_verified BOOLEAN DEFAULT FALSE,
     password_hash TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(30);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS verification_method VARCHAR(20);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS is_verified BOOLEAN DEFAULT FALSE;
-
--- OTP Codes table for email/SMS verification
-CREATE TABLE IF NOT EXISTS otp_codes (
-    id VARCHAR(50) PRIMARY KEY,
-    user_id VARCHAR(50) NOT NULL,
-    contact_value VARCHAR(255) NOT NULL,
-    contact_type VARCHAR(10) NOT NULL, -- 'email' or 'phone'
-    code_hash TEXT NOT NULL,
-    purpose VARCHAR(20) NOT NULL, -- 'signup', 'password_reset', 'verify'
-    expires_at TIMESTAMP NOT NULL,
-    attempts INTEGER DEFAULT 0,
-    consumed_at TIMESTAMP,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_otp_codes_user ON otp_codes(user_id);
-CREATE INDEX IF NOT EXISTS idx_otp_codes_contact ON otp_codes(contact_value, contact_type);
-CREATE INDEX IF NOT EXISTS idx_otp_codes_expires ON otp_codes(expires_at);
 
 -- Items table
 CREATE TABLE IF NOT EXISTS items (

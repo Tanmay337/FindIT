@@ -76,14 +76,6 @@
     return api.reviewClaim(claimId, { status: decision, handover });
   };
 
-  window.apiSendOTP = function (data) {
-    return api.sendOTP(data);
-  };
-
-  window.apiVerifyOTP = function (data) {
-    return api.verifyOTP(data);
-  };
-
   window.apiResetPassword = function (data) {
     return api.resetPassword(data);
   };

@@ -2912,46 +2912,8 @@ code {
 }
 
 /* ==========================================================================
-   OTP Input Group & Verification Panels
+   Auth Verification & Password Reset Panels
    ========================================================================== */
-
-.otp-input-group {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin: 8px 0 4px;
-}
-
-.otp-input {
-  width: 44px;
-  height: 52px;
-  text-align: center;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  border: 2px solid var(--border-light);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
-}
-
-.otp-input:focus {
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px var(--focus-ring);
-  outline: none;
-}
-
-.otp-input.filled {
-  border-color: var(--accent-primary);
-  background: var(--accent-primary-soft);
-}
-
-.otp-input.error {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-}
 
 .verify-header {
   display: flex;
@@ -3006,46 +2968,6 @@ code {
 
 .verify-actions .btn-link {
   justify-content: center;
-}
-
-.resend-countdown {
-  margin-left: 6px;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-
-.verification-method-group {
-  border: none;
-  padding: 0;
-  margin: 0;
-}
-
-.verification-method-group legend {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
-  padding-left: 2px;
-}
-
-.radio-inline-group {
-  display: flex;
-  gap: 16px;
-}
-
-.radio-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 0.9rem;
-  color: var(--text-primary);
-}
-
-.radio-inline input[type="radio"] {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--accent-primary);
 }
 
 .form-hint {
