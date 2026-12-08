@@ -240,6 +240,29 @@
         body: JSON.stringify({ page, userId: this.currentUserId }),
       });
     }
+
+    // ==================== AUTH OTP ====================
+
+    async sendOTP(data) {
+      return this.request('/auth/send-otp', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    }
+
+    async verifyOTP(data) {
+      return this.request('/auth/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    }
+
+    async resetPassword(data) {
+      return this.request('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      });
+    }
   }
 
   if (typeof window !== 'undefined') {

@@ -67,6 +67,9 @@
             <label for="signin-password">Password</label>
             <input type="password" id="signin-password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
           </div>
+          <div class="form-field form-field-link">
+            <a href="#" id="btn-forgot-password" class="btn-link">Forgot Password?</a>
+          </div>
           <p id="auth-signin-error" class="auth-error" role="alert" hidden></p>
           <button type="submit" id="btn-signin-submit" class="btn btn-primary btn-block">Sign In</button>
         </form>
@@ -102,6 +105,26 @@
             <label for="signup-email">Campus Email</label>
             <input type="email" id="signup-email" class="form-input" placeholder="e.g., priya.nair@campus.edu" autocomplete="email">
           </div>
+          <div class="form-field">
+            <label for="signup-phone">Mobile Number</label>
+            <input type="tel" id="signup-phone" class="form-input" placeholder="e.g., +91 98765 43210" autocomplete="tel" inputmode="tel">
+            <span class="form-hint">Required if you prefer SMS verification</span>
+          </div>
+          <div class="form-field">
+            <fieldset class="verification-method-group">
+              <legend>Preferred Verification Method</legend>
+              <div class="radio-inline-group">
+                <label class="radio-inline">
+                  <input type="radio" name="verificationMethod" value="email" checked>
+                  <span>Campus Email</span>
+                </label>
+                <label class="radio-inline">
+                  <input type="radio" name="verificationMethod" value="phone">
+                  <span>Mobile SMS</span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
           <div class="form-row-2">
             <div class="form-field">
               <label for="signup-password">Password</label>
@@ -113,10 +136,398 @@
             </div>
           </div>
           <p id="auth-signup-error" class="auth-error" role="alert" hidden></p>
-          <button type="submit" id="btn-signup-submit" class="btn btn-primary btn-block">Create Account</button>
+          <button type="submit" id="btn-signup-submit" class="btn btn-primary btn-block">Create Account &amp; Send OTP</button>
+        </form>
+      </div>
+
+      <!-- OTP Verification Panel -->
+      <div id="auth-panel-verify" class="auth-panel" hidden>
+        <form id="verify-form" class="auth-form" novalidate>
+          <div class="verify-header">
+            <div class="verify-icon" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+              </svg>
+            </div>
+            <h2>Verify Your Account</h2>
+            <p class="verify-subtitle">We've sent a 6-digit code to <strong id="verify-contact-display"></strong></p>
+          </div>
+          
+          <div class="otp-input-group" role="group" aria-label="Enter 6-digit verification code">
+            <input type="text" id="otp-1" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 1" autocomplete="one-time-code">
+            <input type="text" id="otp-2" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 2" autocomplete="one-time-code">
+            <input type="text" id="otp-3" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 3" autocomplete="one-time-code">
+            <input type="text" id="otp-4" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 4" autocomplete="one-time-code">
+            <input type="text" id="otp-5" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 5" autocomplete="one-time-code">
+            <input type="text" id="otp-6" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 6" autocomplete="one-time-code">
+          </div>
+          
+          <p id="auth-verify-error" class="auth-error" role="alert" hidden></p>
+          <p id="auth-verify-success" class="auth-success" role="status" hidden></p>
+          
+          <button type="submit" id="btn-verify-submit" class="btn btn-primary btn-block">Verify &amp; Activate Account</button>
+          
+          <div class="verify-actions">
+            <button type="button" id="btn-resend-otp" class="btn btn-link" disabled>
+              <span class="resend-text">Resend Code</span>
+              <span class="resend-countdown" hidden>(<span id="resend-timer">30</span>s)</span>
+            </button>
+            <button type="button" id="btn-switch-verify-method" class="btn btn-link" hidden>
+              Switch to Campus Email OTP
+            </button>
+            <button type="button" id="btn-back-to-signup" class="btn btn-link">← Back to Sign Up</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Forgot Password Panel -->
+      <div id="auth-panel-reset" class="auth-panel" hidden>
+        <form id="reset-form" class="auth-form" novalidate>
+          <div class="verify-header">
+            <div class="verify-icon" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </div>
+            <h2>Reset Your Password</h2>
+            <p class="verify-subtitle">Enter your Student ID and choose how to receive the reset code</p>
+          </div>
+          
+          <div class="form-field">
+            <label for="reset-student-id">Student ID</label>
+            <input type="text" id="reset-student-id" class="form-input" placeholder="e.g., MAINS-43925" autocomplete="username" required>
+          </div>
+          
+          <div class="form-field">
+            <fieldset class="verification-method-group">
+              <legend>Send Reset Code Via</legend>
+              <div class="radio-inline-group">
+                <label class="radio-inline">
+                  <input type="radio" name="resetContactType" value="email" checked>
+                  <span>Campus Email</span>
+                </label>
+                <label class="radio-inline">
+                  <input type="radio" name="resetContactType" value="phone">
+                  <span>Mobile SMS</span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+          
+          <p id="auth-reset-step1-error" class="auth-error" role="alert" hidden></p>
+          <button type="button" id="btn-send-reset-otp" class="btn btn-primary btn-block">Send Reset Code</button>
+          
+          <div id="reset-step2" hidden>
+            <hr class="form-divider">
+            <p class="verify-subtitle">Code sent to <strong id="reset-contact-display"></strong></p>
+            
+            <div class="otp-input-group" role="group" aria-label="Enter 6-digit reset code">
+              <input type="text" id="reset-otp-1" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 1" autocomplete="one-time-code">
+              <input type="text" id="reset-otp-2" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 2" autocomplete="one-time-code">
+              <input type="text" id="reset-otp-3" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 3" autocomplete="one-time-code">
+              <input type="text" id="reset-otp-4" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 4" autocomplete="one-time-code">
+              <input type="text" id="reset-otp-5" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 5" autocomplete="one-time-code">
+              <input type="text" id="reset-otp-6" class="otp-input" maxlength="1" inputmode="numeric" pattern="[0-9]" aria-label="Digit 6" autocomplete="one-time-code">
+            </div>
+            
+            <div class="form-field">
+              <label for="reset-new-password">New Password</label>
+              <input type="password" id="reset-new-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+            </div>
+            <div class="form-field">
+              <label for="reset-confirm-password">Confirm New Password</label>
+              <input type="password" id="reset-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+            </div>
+            
+            <p id="auth-reset-step2-error" class="auth-error" role="alert" hidden></p>
+            <p id="auth-reset-success" class="auth-success" role="status" hidden></p>
+            
+            <button type="button" id="btn-reset-password" class="btn btn-primary btn-block">Reset Password</button>
+            
+            <div class="verify-actions">
+              <button type="button" id="btn-resend-reset-otp" class="btn btn-link" disabled>
+                <span class="resend-text">Resend Code</span>
+                <span class="resend-countdown" hidden>(<span id="resend-reset-timer">30</span>s)</span>
+              </button>
+              <button type="button" id="btn-back-to-reset-step1" class="btn btn-link">← Back</button>
+            </div>
+          </div>
+          
+          <div class="verify-actions">
+            <button type="button" id="btn-back-to-signin" class="btn btn-link">← Back to Sign In</button>
+          </div>
         </form>
       </div>
     </div>
+  </section>
+
+  <!-- Landing Page (Public) -->
+  <section id="landing-screen" class="landing-screen" aria-labelledby="landing-heading" hidden>
+    <header class="landing-header">
+      <div class="landing-nav">
+        <a href="#" class="landing-brand" data-nav="landing" aria-label="FindIt Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              <path d="M11 8v6"></path>
+              <path d="M8 11h6"></path>
+            </svg>
+          </span>
+          <span class="landing-brand-text">
+            <strong>FindIt</strong>
+            <small>Campus Lost &amp; Found</small>
+          </span>
+        </a>
+        <nav class="landing-nav-links">
+          <button type="button" class="btn btn-secondary btn-sm" data-nav="landing">Features</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-nav="landing">How It Works</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-nav="landing">Stats</button>
+          <button type="button" class="btn btn-ghost btn-sm theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle dark mode">
+            <span class="theme-icon" aria-hidden="true"></span>
+          </button>
+        </nav>
+        <div class="landing-nav-cta">
+          <button type="button" class="btn btn-secondary btn-sm" data-auth-tab="signin" id="landing-signin-btn">Sign In</button>
+          <button type="button" class="btn btn-primary btn-sm" data-auth-tab="signup" id="landing-signup-btn">Get Started</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="landing-main">
+      <!-- Hero Section -->
+      <section class="landing-hero" aria-labelledby="landing-heading">
+        <div class="landing-hero-content">
+          <span class="landing-eyebrow">Centralized Campus Noticeboard</span>
+          <h1 id="landing-heading">Find lost belongings without running across campus.</h1>
+          <p class="landing-hero-subtitle">
+            Search one shared record across campus buildings, check exact custody status, 
+            and verify ownership privately — all from your phone.
+          </p>
+          <div class="landing-hero-cta">
+            <button type="button" class="btn btn-primary btn-lg" data-auth-tab="signup" id="hero-get-started">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Get Started Free</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-lg" data-auth-tab="signin" id="hero-signin">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                <polyline points="10 17 15 12 10 7"></path>
+                <line x1="15" y1="12" x2="3" y2="12"></line>
+              </svg>
+              <span>Sign In</span>
+            </button>
+          </div>
+          <p class="landing-trust-badge">No credit card required · Student ID only · 30-second setup</p>
+        </div>
+        <div class="landing-hero-visual" aria-hidden="true">
+          <div class="hero-phone-mockup">
+            <div class="phone-frame">
+              <div class="phone-screen">
+                <div class="mock-status-bar">
+                  <span class="mock-time">9:41</span>
+                  <div class="mock-signals">
+                    <span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+                <div class="mock-app-content">
+                  <div class="mock-search-bar">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <span>Search items, zones, categories...</span>
+                  </div>
+                  <div class="mock-item-cards">
+                    <div class="mock-card">
+                      <div class="mock-card-badge badge-custody-finder">Held by Finder</div>
+                      <div class="mock-card-title">Black Charger</div>
+                      <div class="mock-card-meta">Library • Electronics</div>
+                    </div>
+                    <div class="mock-card">
+                      <div class="mock-card-badge badge-custody-guard">At Guard Booth</div>
+                      <div class="mock-card-title">Physics Notebook</div>
+                      <div class="mock-card-meta">Science Block • Books</div>
+                    </div>
+                    <div class="mock-card">
+                      <div class="mock-card-badge badge-custody-bench">Left on Bench</div>
+                      <div class="mock-card-title">Water Bottle</div>
+                      <div class="mock-card-meta">Cafeteria • Personal</div>
+                    </div>
+                  </div>
+                  <div class="mock-bottom-nav">
+                    <button class="mock-nav-item active"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"></path></svg></button>
+                    <button class="mock-nav-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></button>
+                    <button class="mock-nav-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg></button>
+                    <button class="mock-nav-item"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3-Step Workflow -->
+      <section class="landing-workflow" aria-labelledby="workflow-heading">
+        <div class="landing-section-header">
+          <h2 id="workflow-heading">How FindIt Works</h2>
+          <p class="landing-section-subtitle">Designed around student feedback to stop wasted trips and prevent false claims.</p>
+        </div>
+        <div class="workflow-steps">
+          <article class="workflow-step">
+            <div class="workflow-step-num">1</div>
+            <div class="workflow-step-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </div>
+            <h3>Report Found Item</h3>
+            <p>Log a vague public title and lock identifying marks behind a secret question. Photos stay hidden.</p>
+          </article>
+          <article class="workflow-step">
+            <div class="workflow-step-num">2</div>
+            <div class="workflow-step-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <polyline points="9 12 11 14 15 10"></polyline>
+              </svg>
+            </div>
+            <h3>Private Verification</h3>
+            <p>Owners answer the finder's secret question. No public photos or comments where scammers can guess.</p>
+          </article>
+          <article class="workflow-step">
+            <div class="workflow-step-num">3</div>
+            <div class="workflow-step-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+            </div>
+            <h3>Safe Campus Handover</h3>
+            <p>Approved claims unlock private pickup details. Meet at guard booths or designated spots with campus ID.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Live Campus Stats -->
+      <section class="landing-stats" aria-labelledby="stats-heading">
+        <div class="landing-section-header">
+          <h2 id="stats-heading">Campus Recovery Stats</h2>
+          <p class="landing-section-subtitle">Real-time numbers from the FindIt network.</p>
+        </div>
+        <div class="landing-stats-grid">
+          <article class="landing-stat-card">
+            <div class="landing-stat-icon stat-icon-blue" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+              </svg>
+            </div>
+            <div class="landing-stat-body">
+              <strong id="landing-stat-total" class="landing-stat-value">0</strong>
+              <span class="landing-stat-label">Total Reports</span>
+            </div>
+          </article>
+          <article class="landing-stat-card">
+            <div class="landing-stat-icon stat-icon-amber" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
+            </div>
+            <div class="landing-stat-body">
+              <strong id="landing-stat-active" class="landing-stat-value">0</strong>
+              <span class="landing-stat-label">Active Listings</span>
+            </div>
+          </article>
+          <article class="landing-stat-card">
+            <div class="landing-stat-icon stat-icon-green" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+            </div>
+            <div class="landing-stat-body">
+              <strong id="landing-stat-recovered" class="landing-stat-value">0</strong>
+              <span class="landing-stat-label">Recovered Items</span>
+            </div>
+          </article>
+          <article class="landing-stat-card">
+            <div class="landing-stat-icon stat-icon-purple" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+            </div>
+            <div class="landing-stat-body">
+              <strong id="landing-stat-users" class="landing-stat-value">0</strong>
+              <span class="landing-stat-label">Verified Students</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Recent Categories/Zones Preview -->
+      <section class="landing-preview" aria-labelledby="preview-heading">
+        <div class="landing-section-header">
+          <h2 id="preview-heading">What's Being Found on Campus</h2>
+          <p class="landing-section-subtitle">Browse active categories and zones — no login needed to see what's out there.</p>
+        </div>
+        <div class="landing-preview-grid">
+          <div class="landing-preview-categories">
+            <h3>Popular Categories</h3>
+            <div id="landing-categories-list" class="category-chips">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+          <div class="landing-preview-zones">
+            <h3>Active Campus Zones</h3>
+            <div id="landing-zones-list" class="zone-chips">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Footer CTA -->
+      <section class="landing-footer-cta">
+        <div class="landing-cta-card">
+          <h2>Ready to find your lost items?</h2>
+          <p>Join thousands of students using FindIt to recover lost belongings safely.</p>
+          <div class="landing-cta-buttons">
+            <button type="button" class="btn btn-primary btn-lg" data-auth-tab="signup">Create Free Account</button>
+            <button type="button" class="btn btn-secondary btn-lg" data-auth-tab="signin">Sign In</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="landing-footer">
+      <div class="landing-footer-content">
+        <div class="landing-footer-brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              <path d="M11 8v6"></path>
+              <path d="M8 11h6"></path>
+            </svg>
+          </span>
+          <span>FindIt Campus Lost &amp; Found</span>
+        </div>
+        <nav class="landing-footer-links">
+          <a href="#">Privacy</a>
+          <a href="#">Terms</a>
+          <a href="#">Contact</a>
+        </nav>
+        <p class="landing-copyright">© 2026 FindIt. Built for campus communities.</p>
+      </div>
+    </footer>
   </section>
 
   <div id="app-shell" class="app-shell" hidden>
@@ -634,8 +1045,15 @@
                       <option value="Lecture Hall">Lecture Hall</option>
                       <option value="Admin Block">Admin Block</option>
                       <option value="Hostel Area">Hostel Area</option>
+                      <option value="__other__">Other (Custom Place)</option>
                     </select>
                     <span id="err-report-zone" class="field-error" role="alert"></span>
+                  </div>
+                  <div class="form-group" id="report-custom-zone-group" hidden>
+                    <label for="report-custom-zone">Custom Campus Place <span class="required-mark" aria-hidden="true">*</span></label>
+                    <input type="text" id="report-custom-zone" name="customZone" class="form-input" placeholder="e.g., Central Library Reading Room, Block B Parking" maxlength="100" aria-describedby="err-report-custom-zone">
+                    <span id="err-report-custom-zone" class="field-error" role="alert"></span>
+                    <span class="form-hint">Enter a specific campus location not listed above</span>
                   </div>
                 </div>
 

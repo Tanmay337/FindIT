@@ -581,6 +581,8 @@
     const studentId = document.getElementById("signup-student-id").value.trim();
     const department = document.getElementById("signup-department").value.trim();
     const email = document.getElementById("signup-email").value.trim();
+    const phone = document.getElementById("signup-phone").value.trim();
+    const verificationMethod = document.querySelector('input[name="verificationMethod"]:checked')?.value || 'email';
     const password = document.getElementById("signup-password").value;
     const confirmPassword = document.getElementById("signup-confirm-password").value;
 
@@ -592,8 +594,12 @@
       setAuthError("auth-signup-error", "Student ID must be at least 3 characters.");
       return;
     }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (verificationMethod === 'email' && email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setAuthError("auth-signup-error", "Please enter a valid campus email address.");
+      return;
+    }
+    if (verificationMethod === 'phone' && !phone) {
+      setAuthError("auth-signup-error", "Mobile number is required for SMS verification.");
       return;
     }
     if (password.length < 6) {
@@ -614,19 +620,44 @@
         (window.location.protocol === "http:" || window.location.protocol === "https:");
       const api = getApiClient();
 
-      if (isHttp && api && api.signup) {
-        const authData = await api.signup({ name, studentId, department, email, password });
-        if (!authData || !authData.user) {
-          throw new Error("Could not create account.");
+      if (isHttp && api && api.sendOTP) {
+        const result = await api.sendOTP({
+          name,
+          studentId,
+          department,
+          email,
+          phone,
+          verificationMethod,
+          password,
+          purpose: 'signup'
+        });
+        if (!result || !result.data) {
+          throw new Error("Could not send verification code.");
         }
         backendConnected = true;
-        document.getElementById("signup-form").reset();
-        await completeAuthLogin(authData.user, authData.token);
-        showToast(`Account created! Welcome to FindIt, ${authData.user.name}.`, "success");
+        
+        // Store signup data for verification step
+        otpState.studentId = studentId;
+        otpState.contactType = result.data.contactType;
+        otpState.contactValue = result.data.contactValue;
+        otpState.userId = result.data.userId;
+        otpState.purpose = 'signup';
+        
+        showVerifyPanel({
+          userId: result.data.userId,
+          studentId,
+          contactType: result.data.contactType,
+          contactValue: result.data.contactValue
+        });
+        
+        if (result.data.demoCode) {
+          showToast(`Demo code: ${result.data.demoCode}`, 'info');
+        }
+        showToast('Verification code sent!', 'success');
         return;
       }
 
-      // Offline fallback
+      // Offline fallback - create user and show verify panel with demo code
       const exists = getUsersList().some(
         (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
       );
@@ -648,13 +679,32 @@
         studentId,
         department,
         email,
-        localPassword: password
+        phone,
+        localPassword: password,
+        isVerified: false,
+        verificationMethod
       };
-      document.getElementById("signup-form").reset();
-      await completeAuthLogin(localUser, "local_offline_token");
-      showToast(`Account created for ${localUser.name} (Offline Demo).`, "success");
+      state.users = [...getUsersList(), localUser];
+      persistState();
+      
+      otpState.studentId = studentId;
+      otpState.contactType = verificationMethod;
+      otpState.contactValue = verificationMethod === 'phone' ? maskPhone(phone) : maskEmail(email);
+      otpState.userId = localUser.id;
+      otpState.purpose = 'signup';
+      
+      showVerifyPanel({
+        userId: localUser.id,
+        studentId,
+        contactType: verificationMethod,
+        contactValue: otpState.contactValue
+      });
+      
+      const demoCode = String(Math.floor(100000 + Math.random() * 900000));
+      showToast(`Demo code: ${demoCode}`, 'info');
+      showToast('Verification code sent!', 'success');
     } catch (err) {
-      setAuthError("auth-signup-error", err.message || "Could not create account.");
+      setAuthError("auth-signup-error", err.message || "Could not send verification code.");
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }
@@ -1246,6 +1296,8 @@
      VIEW 1: Home Dashboard
      ------------------------------------------------------------------------ */
   function renderHomeDashboard() {
+    updateZoneFilters();
+    
     const user = getCurrentUser();
     document.getElementById("home-welcome-name").textContent = user.name;
 
@@ -1278,7 +1330,60 @@
   /* ------------------------------------------------------------------------
      VIEW 2: Browse & Search Items
      ------------------------------------------------------------------------ */
+  function updateZoneFilters() {
+    const activeItems = state.items.filter(item => item.status === 'active');
+    const customZones = [...new Set(activeItems.map(item => item.zone).filter(Boolean))];
+    const standardZones = [
+      "Library", "Science Block", "Cafeteria", "Main Gate", 
+      "Sports Complex", "Engineering Block", "Lecture Hall", 
+      "Admin Block", "Hostel Area"
+    ];
+    
+    // Combine standard zones with custom zones, keeping standard zones first
+    const allZones = [...standardZones];
+    customZones.forEach(zone => {
+      if (!standardZones.includes(zone) && !allZones.includes(zone)) {
+        allZones.push(zone);
+      }
+    });
+    
+    const zoneSelects = [
+      document.getElementById("browse-zone"),
+      document.getElementById("home-zone-filter"),
+      document.getElementById("report-zone")
+    ];
+    
+    zoneSelects.forEach(select => {
+      if (!select) return;
+      const currentValue = select.value;
+      const isReportZone = select.id === "report-zone";
+      
+      // Build options
+      let options = '<option value="">Select campus zone</option>';
+      standardZones.forEach(zone => {
+        options += `<option value="${escapeHtml(zone)}">${escapeHtml(zone)}</option>`;
+      });
+      
+      // Add custom zones
+      const customOnly = customZones.filter(z => !standardZones.includes(z));
+      if (customOnly.length > 0) {
+        customOnly.forEach(zone => {
+          options += `<option value="${escapeHtml(zone)}">${escapeHtml(zone)}</option>`;
+        });
+      }
+      
+      if (isReportZone) {
+        options += '<option value="__other__">Other (Custom Place)</option>';
+      }
+      
+      select.innerHTML = options;
+      select.value = currentValue;
+    });
+  }
+
   function renderBrowseItems() {
+    updateZoneFilters();
+    
     const query = document.getElementById("browse-search").value.trim().toLowerCase();
     const category = document.getElementById("browse-category").value;
     const zone = document.getElementById("browse-zone").value;
@@ -1372,6 +1477,8 @@
     clearReportFormErrors();
     clearPendingPhoto();
     document.getElementById("report-date").value = getTodayIsoDate();
+    const customZoneGroup = document.getElementById("report-custom-zone-group");
+    if (customZoneGroup) customZoneGroup.hidden = true;
   }
 
   function clearPendingPhoto() {
@@ -1442,7 +1549,8 @@
 
     const title = document.getElementById("report-title").value.trim();
     const category = document.getElementById("report-category").value;
-    const zone = document.getElementById("report-zone").value;
+    let zone = document.getElementById("report-zone").value;
+    const customZone = document.getElementById("report-custom-zone").value.trim();
     const description = document.getElementById("report-description").value.trim();
     const dateFound = document.getElementById("report-date").value;
     const locationDetail = document.getElementById("report-location-detail").value.trim();
@@ -1451,6 +1559,17 @@
     const secretQuestion = document.getElementById("report-secret-question").value.trim();
     const secretAnswer = document.getElementById("report-secret-answer").value.trim();
     const handoverNote = document.getElementById("report-handover-note").value.trim();
+
+    // Handle custom zone
+    if (zone === "__other__") {
+      if (!customZone) {
+        setFieldError("report-custom-zone", "err-report-custom-zone", "Please enter a custom campus place.");
+        document.getElementById("report-custom-zone").focus();
+        showToast("Please complete all required fields before submitting.", "warning");
+        return;
+      }
+      zone = customZone;
+    }
 
     let firstInvalidId = null;
 
@@ -2711,6 +2830,569 @@
   }
 
   /* ------------------------------------------------------------------------
+     Landing Page Helpers
+     ------------------------------------------------------------------------ */
+  function showLandingScreen() {
+    closeSidebar();
+    closeNotificationsPanel();
+    closeConfirmModal();
+
+    const appShell = document.getElementById("app-shell");
+    const mobileNav = document.getElementById("mobile-bottom-nav");
+    const authScreen = document.getElementById("auth-screen");
+    const landingScreen = document.getElementById("landing-screen");
+
+    if (appShell) appShell.hidden = true;
+    if (mobileNav) mobileNav.hidden = true;
+    if (authScreen) authScreen.hidden = true;
+    if (landingScreen) landingScreen.hidden = false;
+
+    renderLandingStats();
+    renderLandingPreview();
+  }
+
+  function renderLandingStats() {
+    const items = getItemsList();
+    const users = getUsersList();
+    const activeItems = items.filter(i => i.status === 'active');
+    const recoveredItems = items.filter(i => i.status === 'recovered');
+
+    const statElements = {
+      'landing-stat-total': items.length,
+      'landing-stat-active': activeItems.length,
+      'landing-stat-recovered': recoveredItems.length,
+      'landing-stat-users': users.length
+    };
+
+    Object.entries(statElements).forEach(([id, value]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = formatNumber(value);
+    });
+  }
+
+  function renderLandingPreview() {
+    const items = getItemsList().filter(i => i.status === 'active');
+    
+    // Categories
+    const categories = [...new Set(items.map(i => i.category).filter(Boolean))];
+    const categoryChips = document.getElementById('landing-categories-list');
+    if (categoryChips) {
+      categoryChips.innerHTML = categories.map(cat => 
+        `<span class="badge" style="background: var(--bg-surface); border-color: var(--border-light);">${escapeHtml(cat)}</span>`
+      ).join('');
+    }
+
+    // Zones
+    const zones = [...new Set(items.map(i => i.zone).filter(Boolean))];
+    const zoneChips = document.getElementById('landing-zones-list');
+    if (zoneChips) {
+      zoneChips.innerHTML = zones.map(zone => 
+        `<span class="badge" style="background: var(--bg-surface); border-color: var(--border-light);">${escapeHtml(zone)}</span>`
+      ).join('');
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     OTP Verification Helpers
+     ------------------------------------------------------------------------ */
+  
+  // OTP state
+  let otpState = {
+    userId: null,
+    studentId: null,
+    contactType: 'email',
+    contactValue: '',
+    purpose: 'signup',
+    resendTimer: null,
+    resendSeconds: 0
+  };
+
+  function showVerifyPanel(data) {
+    const authScreen = document.getElementById("auth-screen");
+    const signUpPanel = document.getElementById("auth-panel-signup");
+    const verifyPanel = document.getElementById("auth-panel-verify");
+    
+    if (signUpPanel) signUpPanel.hidden = true;
+    if (verifyPanel) verifyPanel.hidden = false;
+    if (authScreen) authScreen.hidden = false;
+
+    otpState = {
+      userId: data.userId,
+      studentId: data.studentId,
+      contactType: data.contactType,
+      contactValue: data.contactValue,
+      purpose: 'signup',
+      resendTimer: null,
+      resendSeconds: 0
+    };
+
+    const contactDisplay = document.getElementById('verify-contact-display');
+    if (contactDisplay) contactDisplay.textContent = data.contactValue;
+
+    // Clear OTP inputs
+    for (let i = 1; i <= 6; i++) {
+      const input = document.getElementById(`otp-${i}`);
+      if (input) {
+        input.value = '';
+        input.classList.remove('filled', 'error');
+      }
+    }
+    document.getElementById('otp-1')?.focus();
+
+    setAuthError('auth-verify-error', '');
+    const successEl = document.getElementById('auth-verify-success');
+    if (successEl) successEl.hidden = true;
+
+    startResendCountdown('btn-resend-otp', 'resend-timer');
+
+    // Show switch button if using phone
+    const switchBtn = document.getElementById('btn-switch-verify-method');
+    if (switchBtn) {
+      switchBtn.hidden = data.contactType !== 'phone';
+      switchBtn.textContent = 'Switch to Campus Email OTP';
+    }
+  }
+
+  function showResetPanel(step = 1) {
+    const authScreen = document.getElementById("auth-screen");
+    const signInPanel = document.getElementById("auth-panel-signin");
+    const resetPanel = document.getElementById("auth-panel-reset");
+    
+    if (signInPanel) signInPanel.hidden = true;
+    if (resetPanel) resetPanel.hidden = false;
+    if (authScreen) authScreen.hidden = false;
+
+    const step1 = resetPanel.querySelector('#reset-student-id').closest('.auth-form');
+    const step2 = document.getElementById('reset-step2');
+
+    if (step === 1) {
+      document.getElementById('reset-student-id').value = '';
+      document.querySelector('input[name="resetContactType"][value="email"]').checked = true;
+      step2.hidden = true;
+      setAuthError('auth-reset-step1-error', '');
+      document.getElementById('reset-student-id').focus();
+    } else {
+      step2.hidden = false;
+      // Clear OTP inputs
+      for (let i = 1; i <= 6; i++) {
+        const input = document.getElementById(`reset-otp-${i}`);
+        if (input) {
+          input.value = '';
+          input.classList.remove('filled', 'error');
+        }
+      }
+      document.getElementById('reset-new-password').value = '';
+      document.getElementById('reset-confirm-password').value = '';
+      setAuthError('auth-reset-step2-error', '');
+      const successEl = document.getElementById('auth-reset-success');
+      if (successEl) successEl.hidden = true;
+      document.getElementById('reset-otp-1')?.focus();
+      startResendCountdown('btn-resend-reset-otp', 'resend-reset-timer');
+    }
+  }
+
+  function startResendCountdown(btnId, timerId) {
+    const btn = document.getElementById(btnId);
+    const timerEl = document.getElementById(timerId);
+    if (!btn || !timerEl) return;
+
+    otpState.resendSeconds = 30;
+    btn.disabled = true;
+    btn.querySelector('.resend-text').textContent = 'Resend Code';
+    btn.querySelector('.resend-countdown').hidden = false;
+    timerEl.textContent = otpState.resendSeconds;
+
+    if (otpState.resendTimer) clearInterval(otpState.resendTimer);
+    
+    otpState.resendTimer = setInterval(() => {
+      otpState.resendSeconds--;
+      timerEl.textContent = otpState.resendSeconds;
+      if (otpState.resendSeconds <= 0) {
+        clearInterval(otpState.resendTimer);
+        otpState.resendTimer = null;
+        btn.disabled = false;
+        btn.querySelector('.resend-text').textContent = 'Resend Code';
+        btn.querySelector('.resend-countdown').hidden = true;
+      }
+    }, 1000);
+  }
+
+  function stopResendCountdown() {
+    if (otpState.resendTimer) {
+      clearInterval(otpState.resendTimer);
+      otpState.resendTimer = null;
+    }
+  }
+
+  function getOTPFromInputs(prefix) {
+    let code = '';
+    for (let i = 1; i <= 6; i++) {
+      const input = document.getElementById(`${prefix}-${i}`);
+      if (input) code += input.value;
+    }
+    return code;
+  }
+
+  function setupOTPInputs(prefix) {
+    for (let i = 1; i <= 6; i++) {
+      const input = document.getElementById(`${prefix}-${i}`);
+      if (!input) continue;
+      
+      input.addEventListener('input', (e) => {
+        const value = e.target.value;
+        if (value && !/^\d$/.test(value)) {
+          e.target.value = '';
+          return;
+        }
+        if (value) {
+          e.target.classList.add('filled');
+          e.target.classList.remove('error');
+          if (i < 6) {
+            document.getElementById(`${prefix}-${i+1}`)?.focus();
+          } else {
+            // All 6 filled, could auto-submit
+          }
+        } else {
+          e.target.classList.remove('filled');
+        }
+      });
+      
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !e.target.value && i > 1) {
+          document.getElementById(`${prefix}-${i-1}`)?.focus();
+        }
+      });
+      
+      input.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const pasted = (e.clipboardData || window.clipboardData).getData('text');
+        const digits = pasted.replace(/\D/g, '').slice(0, 6);
+        digits.split('').forEach((digit, idx) => {
+          const targetInput = document.getElementById(`${prefix}-${idx+1}`);
+          if (targetInput) {
+            targetInput.value = digit;
+            targetInput.classList.add('filled');
+            targetInput.classList.remove('error');
+          }
+        });
+        const lastFilled = digits.length > 0 ? digits.length : 1;
+        document.getElementById(`${prefix}-${Math.min(lastFilled, 6)}`)?.focus();
+      });
+    }
+  }
+
+  async function handleVerifySubmit(event) {
+    event.preventDefault();
+    setAuthError('auth-verify-error', '');
+    const successEl = document.getElementById('auth-verify-success');
+    if (successEl) successEl.hidden = true;
+
+    const code = getOTPFromInputs('otp');
+    if (code.length !== 6 || !/^\d{6}$/.test(code)) {
+      setAuthError('auth-verify-error', 'Please enter the complete 6-digit code.');
+      for (let i = 1; i <= 6; i++) {
+        const input = document.getElementById(`otp-${i}`);
+        if (input && !input.value) input.classList.add('error');
+      }
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-verify-submit');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const isHttp = window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
+      const api = getApiClient();
+
+      let authData = null;
+      if (isHttp && api && api.verifyOTP) {
+        authData = await api.verifyOTP({
+          studentId: otpState.studentId,
+          code,
+          contactType: otpState.contactType,
+          purpose: 'signup'
+        });
+        if (!authData || !authData.user) {
+          throw new Error('Verification failed.');
+        }
+        backendConnected = true;
+      } else {
+        // Offline fallback - check demo code
+        // In demo mode, we accept any 6-digit code
+        const users = getUsersList();
+        const user = users.find(u => u.id === otpState.userId);
+        if (!user) throw new Error('User not found.');
+        
+        // Mark user as verified in localStorage
+        user.isVerified = true;
+        user.verificationMethod = otpState.contactType;
+        persistState();
+        
+        authData = { user, token: 'local_offline_token' };
+      }
+
+      stopResendCountdown();
+      document.getElementById('verify-form').reset();
+      await completeAuthLogin(authData.user, authData.token);
+      showToast(`Account verified! Welcome to FindIt, ${authData.user.name}.`, 'success');
+    } catch (err) {
+      setAuthError('auth-verify-error', err.message || 'Verification failed. Please try again.');
+      for (let i = 1; i <= 6; i++) {
+        const input = document.getElementById(`otp-${i}`);
+        if (input) input.classList.add('error');
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  async function handleResendOTP() {
+    setAuthError('auth-verify-error', '');
+    const successEl = document.getElementById('auth-verify-success');
+    if (successEl) successEl.hidden = true;
+
+    const submitBtn = document.getElementById('btn-resend-otp');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const isHttp = window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
+      const api = getApiClient();
+
+      if (isHttp && api && api.sendOTP) {
+        const result = await api.sendOTP({
+          studentId: otpState.studentId,
+          contactType: otpState.contactType,
+          purpose: 'signup'
+        });
+        if (result && result.data) {
+          const contactDisplay = document.getElementById('verify-contact-display');
+          if (contactDisplay) contactDisplay.textContent = result.data.contactValue;
+          if (result.data.demoCode) {
+            showToast(`Demo code: ${result.data.demoCode}`, 'info');
+          }
+        }
+        backendConnected = true;
+      } else {
+        // Offline fallback - just show a new demo code
+        const demoCode = String(Math.floor(100000 + Math.random() * 900000));
+        showToast(`Demo code: ${demoCode}`, 'info');
+      }
+
+      startResendCountdown('btn-resend-otp', 'resend-timer');
+      showToast('New code sent!', 'success');
+    } catch (err) {
+      setAuthError('auth-verify-error', err.message || 'Failed to resend code.');
+      const btn = document.getElementById('btn-resend-otp');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function handleSwitchVerifyMethod() {
+    // Switch from phone to email
+    if (otpState.contactType === 'phone') {
+      otpState.contactType = 'email';
+      // In real app, would call API to resend to email
+      const contactDisplay = document.getElementById('verify-contact-display');
+      if (contactDisplay) {
+        // Mask email for display
+        const email = otpState.contactValue.includes('@') ? otpState.contactValue : '';
+        if (email) {
+          const [local, domain] = email.split('@');
+          const masked = local.length > 2 ? local[0] + '*'.repeat(local.length - 2) + local[local.length - 1] : local[0] + '*';
+          contactDisplay.textContent = `${masked}@${domain}`;
+        }
+      }
+      document.getElementById('btn-switch-verify-method').hidden = true;
+      startResendCountdown('btn-resend-otp', 'resend-timer');
+      showToast('Switched to email verification. New code sent!', 'success');
+    }
+  }
+
+  async function handleSendResetOTP() {
+    setAuthError('auth-reset-step1-error', '');
+    
+    const studentId = document.getElementById('reset-student-id').value.trim();
+    const contactType = document.querySelector('input[name="resetContactType"]:checked')?.value || 'email';
+    
+    if (!studentId) {
+      setAuthError('auth-reset-step1-error', 'Please enter your Student ID.');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-send-reset-otp');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const isHttp = window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
+      const api = getApiClient();
+
+      if (isHttp && api && api.sendOTP) {
+        const result = await api.sendOTP({
+          studentId,
+          contactType,
+          purpose: 'password_reset'
+        });
+        if (result && result.data) {
+          otpState.studentId = studentId;
+          otpState.contactType = contactType;
+          otpState.contactValue = result.data.contactValue;
+          otpState.purpose = 'password_reset';
+          
+          const contactDisplay = document.getElementById('reset-contact-display');
+          if (contactDisplay) contactDisplay.textContent = result.data.contactValue;
+          
+          if (result.data.demoCode) {
+            showToast(`Demo code: ${result.data.demoCode}`, 'info');
+          }
+        }
+        backendConnected = true;
+      } else {
+        // Offline fallback
+        const users = getUsersList();
+        const user = users.find(u => String(u.studentId || '').toLowerCase() === studentId.toLowerCase());
+        if (!user) {
+          // Don't reveal if account exists
+          showToast('If an account exists, a reset code has been sent.', 'info');
+          return;
+        }
+        
+        const contactValue = contactType === 'phone' ? user.phone : user.email;
+        if (!contactValue) {
+          setAuthError('auth-reset-step1-error', `No ${contactType} registered for this account.`);
+          return;
+        }
+        
+        otpState.studentId = studentId;
+        otpState.contactType = contactType;
+        otpState.contactValue = contactType === 'phone' ? maskPhone(contactValue) : maskEmail(contactValue);
+        otpState.purpose = 'password_reset';
+        
+        const contactDisplay = document.getElementById('reset-contact-display');
+        if (contactDisplay) contactDisplay.textContent = otpState.contactValue;
+        
+        const demoCode = String(Math.floor(100000 + Math.random() * 900000));
+        showToast(`Demo code: ${demoCode}`, 'info');
+      }
+
+      showResetPanel(2);
+      showToast('Reset code sent!', 'success');
+    } catch (err) {
+      setAuthError('auth-reset-step1-error', err.message || 'Failed to send reset code.');
+    } finally {
+      const btn = document.getElementById('btn-send-reset-otp');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function handleResetPasswordSubmit() {
+    setAuthError('auth-reset-step2-error', '');
+    const successEl = document.getElementById('auth-reset-success');
+    if (successEl) successEl.hidden = true;
+
+    const code = getOTPFromInputs('reset-otp');
+    const newPassword = document.getElementById('reset-new-password').value;
+    const confirmPassword = document.getElementById('reset-confirm-password').value;
+
+    if (code.length !== 6 || !/^\d{6}$/.test(code)) {
+      setAuthError('auth-reset-step2-error', 'Please enter the complete 6-digit code.');
+      for (let i = 1; i <= 6; i++) {
+        const input = document.getElementById(`reset-otp-${i}`);
+        if (input && !input.value) input.classList.add('error');
+      }
+      return;
+    }
+    if (newPassword.length < 6) {
+      setAuthError('auth-reset-step2-error', 'Password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setAuthError('auth-reset-step2-error', 'Passwords do not match.');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-reset-password');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const isHttp = window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
+      const api = getApiClient();
+
+      if (isHttp && api && api.resetPassword) {
+        const result = await api.resetPassword({
+          studentId: otpState.studentId,
+          code,
+          newPassword,
+          contactType: otpState.contactType,
+          purpose: 'password_reset'
+        });
+        if (!result || !result.data) {
+          throw new Error('Password reset failed.');
+        }
+        backendConnected = true;
+      } else {
+        // Offline fallback
+        const users = getUsersList();
+        const user = users.find(u => String(u.studentId || '').toLowerCase() === otpState.studentId.toLowerCase());
+        if (!user) throw new Error('Account not found.');
+        
+        user.localPassword = newPassword;
+        persistState();
+      }
+
+      stopResendCountdown();
+      document.getElementById('reset-form').reset();
+      showResetPanel(1);
+      showToast('Password has been reset successfully. You can now sign in.', 'success');
+      
+      // Switch to sign in tab
+      setTimeout(() => {
+        showAuthScreen('signin');
+      }, 1500);
+    } catch (err) {
+      setAuthError('auth-reset-step2-error', err.message || 'Password reset failed. Please try again.');
+      for (let i = 1; i <= 6; i++) {
+        const input = document.getElementById(`reset-otp-${i}`);
+        if (input) input.classList.add('error');
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  function handleResendResetOTP() {
+    setAuthError('auth-reset-step2-error', '');
+    const successEl = document.getElementById('auth-reset-success');
+    if (successEl) successEl.hidden = true;
+
+    const btn = document.getElementById('btn-resend-reset-otp');
+    if (btn) btn.disabled = true;
+
+    // In real app, would call API to resend
+    // For demo, just show new code
+    const demoCode = String(Math.floor(100000 + Math.random() * 900000));
+    showToast(`Demo code: ${demoCode}`, 'info');
+    startResendCountdown('btn-resend-reset-otp', 'resend-reset-timer');
+    showToast('New code sent!', 'success');
+  }
+
+  function maskEmail(email) {
+    if (!email) return '';
+    const [local, domain] = email.split('@');
+    if (!local || !domain) return email;
+    const masked = local.length > 2 
+      ? local[0] + '*'.repeat(local.length - 2) + local[local.length - 1]
+      : local[0] + '*';
+    return `${masked}@${domain}`;
+  }
+
+  function maskPhone(phone) {
+    if (!phone) return '';
+    const digits = phone.replace(/\D/g, '');
+    if (digits.length <= 4) return '*'.repeat(digits.length);
+    return '*'.repeat(digits.length - 4) + digits.slice(-4);
+  }
+
+  /* ------------------------------------------------------------------------
      Event Binding (Event Delegation + Dedicated Form Listeners)
      ------------------------------------------------------------------------ */
   function bindEvents() {
@@ -2834,6 +3516,41 @@
     if (signInForm) signInForm.addEventListener("submit", handleSignInSubmit);
     const signUpForm = document.getElementById("signup-form");
     if (signUpForm) signUpForm.addEventListener("submit", handleSignUpSubmit);
+    const verifyForm = document.getElementById("verify-form");
+    if (verifyForm) verifyForm.addEventListener("submit", handleVerifySubmit);
+    const resetForm = document.getElementById("reset-form");
+    if (resetForm) {
+      // The reset form uses button clicks for step navigation
+    }
+
+    // Verify panel buttons
+    const resendOtpBtn = document.getElementById("btn-resend-otp");
+    if (resendOtpBtn) resendOtpBtn.addEventListener("click", handleResendOTP);
+    const switchVerifyBtn = document.getElementById("btn-switch-verify-method");
+    if (switchVerifyBtn) switchVerifyBtn.addEventListener("click", handleSwitchVerifyMethod);
+    const backToSignupBtn = document.getElementById("btn-back-to-signup");
+    if (backToSignupBtn) backToSignupBtn.addEventListener("click", () => setAuthTab("signup"));
+
+    // Forgot password link
+    const forgotPasswordLink = document.getElementById("btn-forgot-password");
+    if (forgotPasswordLink) {
+      forgotPasswordLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        showResetPanel(1);
+      });
+    }
+
+    // Reset panel buttons
+    const sendResetOtpBtn = document.getElementById("btn-send-reset-otp");
+    if (sendResetOtpBtn) sendResetOtpBtn.addEventListener("click", handleSendResetOTP);
+    const resetPasswordBtn = document.getElementById("btn-reset-password");
+    if (resetPasswordBtn) resetPasswordBtn.addEventListener("click", handleResetPasswordSubmit);
+    const resendResetOtpBtn = document.getElementById("btn-resend-reset-otp");
+    if (resendResetOtpBtn) resendResetOtpBtn.addEventListener("click", handleResendResetOTP);
+    const backToResetStep1Btn = document.getElementById("btn-back-to-reset-step1");
+    if (backToResetStep1Btn) backToResetStep1Btn.addEventListener("click", () => showResetPanel(1));
+    const backToSigninBtn = document.getElementById("btn-back-to-signin");
+    if (backToSigninBtn) backToSigninBtn.addEventListener("click", () => setAuthTab("signin"));
 
     // Respect OS theme changes unless user explicitly saved a preference
     if (window.matchMedia) {
@@ -2886,6 +3603,20 @@
       handlePhotoSelection(file);
     });
     document.getElementById("btn-remove-photo").addEventListener("click", clearPendingPhoto);
+    
+    // Custom zone toggle
+    const reportZoneSelect = document.getElementById("report-zone");
+    if (reportZoneSelect) {
+      reportZoneSelect.addEventListener("change", () => {
+        const customZoneGroup = document.getElementById("report-custom-zone-group");
+        if (customZoneGroup) {
+          customZoneGroup.hidden = reportZoneSelect.value !== "__other__";
+          if (!customZoneGroup.hidden) {
+            document.getElementById("report-custom-zone").focus();
+          }
+        }
+      });
+    }
 
     // Clear individual validation errors on input
     [
@@ -2977,9 +3708,13 @@
     prepareReportFormDefaults();
     updateConnectionIndicators();
 
+    // Setup OTP input handling
+    setupOTPInputs('otp');
+    setupOTPInputs('reset-otp');
+
     const session = loadAuthSession();
     if (!session || !session.userId) {
-      showAuthScreen("signin");
+      showLandingScreen();
       return;
     }
 
