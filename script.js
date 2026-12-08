@@ -372,7 +372,8 @@
     if (!user) return false;
     const id = String(user.id || "").trim().toUpperCase();
     const studentId = String(user.studentId || "").trim().toUpperCase();
-    return id === "USR-103" || studentId === "MAINS-43712";
+    const name = String(user.name || "").trim().toLowerCase();
+    return id === "USR-1796750199279-2385" || (studentId === "1234" && name === "mod");
   }
 
   /* ------------------------------------------------------------------------
@@ -1904,7 +1905,7 @@
   function handleDeleteItem(itemId) {
     const user = getCurrentUser();
     if (!canRemoveListings(user)) {
-      showToast("Only Arjun's account (MAINS-43712) can remove listings.", "warning");
+      showToast("Only the mod account can remove listings.", "warning");
       return;
     }
 

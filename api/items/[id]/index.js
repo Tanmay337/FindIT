@@ -162,12 +162,12 @@ module.exports = async function (req, res) {
       if (!requesterId) {
         return res.status(403).json({
           success: false,
-          error: 'Only Arjun (MAINS-43712) has permission to remove listings.',
+          error: 'Only the mod account can remove listings.',
         });
       }
 
       const userRes = await db.query(
-        'SELECT id, student_id FROM users WHERE id = $1 OR LOWER(student_id) = LOWER($1) LIMIT 1',
+        'SELECT id, student_id, name FROM users WHERE id = $1 OR LOWER(student_id) = LOWER($1) LIMIT 1',
         [String(requesterId).trim()]
       );
       const requester = userRes.rows[0] || { id: String(requesterId).trim() };
@@ -175,7 +175,7 @@ module.exports = async function (req, res) {
       if (!isListingModerator(requester)) {
         return res.status(403).json({
           success: false,
-          error: 'Only Arjun (MAINS-43712) has permission to remove listings.',
+          error: 'Only the mod account can remove listings.',
         });
       }
 
