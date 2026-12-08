@@ -11,36 +11,36 @@
 :root {
   color-scheme: light;
 
-  /* Surfaces & Neutrals (Cool Glacial Slate Hierarchy) */
-  --bg-page: #f2f5fc;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f8faff;
-  --bg-subtle: #eaf0fa;
-  --bg-muted: #dbe4f3;
-  --topbar-bg: rgba(248, 250, 255, 0.72);
-  --auth-bg: #f2f5fc;
+  /* Surfaces & Neutrals (University Archive & Dispatch — Warm Stone) */
+  --bg-page: #f6f4ef;
+  --bg-surface: #fffdf9;
+  --bg-elevated: #fcfaf5;
+  --bg-subtle: #eeeae1;
+  --bg-muted: #e3ddd1;
+  --topbar-bg: rgba(255, 253, 249, 0.92);
+  --auth-bg: #f6f4ef;
   --hero-bg: var(--bg-surface);
-  --overlay-bg: rgba(9, 14, 28, 0.48);
+  --overlay-bg: rgba(22, 32, 50, 0.52);
 
-  /* Typography Colors (WCAG AA+ Contrast) */
-  --text-primary: #0b1120;
-  --text-secondary: #3f4c63;
-  --text-muted: #5b6b84;
+  /* Typography Colors (Ink Navy — WCAG AA+ Contrast) */
+  --text-primary: #162032;
+  --text-secondary: #425066;
+  --text-muted: #5d6b80;
 
   /* Borders */
-  --border-light: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.16);
+  --border-light: rgba(22, 32, 50, 0.1);
+  --border-strong: rgba(22, 32, 50, 0.2);
 
-  /* Primary & Analogous Campus Accent Palette */
-  --accent-primary: #4f46e5;
-  --accent-primary-hover: #4338ca;
-  --accent-primary-soft: rgba(79, 70, 229, 0.1);
-  --accent-primary-border: rgba(79, 70, 229, 0.28);
-  --accent-primary-text: #312e81;
-  --accent-secondary: #0891b2;
-  --accent-secondary-soft: rgba(8, 145, 178, 0.12);
-  --accent-gradient: linear-gradient(135deg, #4f46e5 0%, #2563eb 52%, #0891b2 100%);
-  --focus-ring: rgba(79, 70, 229, 0.28);
+  /* Primary & Archive Accent Palette (Terracotta & Ink Navy) */
+  --accent-primary: #c2410c;
+  --accent-primary-hover: #9a3412;
+  --accent-primary-soft: rgba(194, 65, 12, 0.1);
+  --accent-primary-border: rgba(194, 65, 12, 0.28);
+  --accent-primary-text: #7c2d12;
+  --accent-secondary: #1e3a5f;
+  --accent-secondary-soft: rgba(30, 58, 95, 0.1);
+  --accent-gradient: #c2410c;
+  --focus-ring: rgba(194, 65, 12, 0.28);
 
   /* Semantic Status Colors */
   --success: #047857;
@@ -134,36 +134,36 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Surfaces & Neutrals (Deep Obsidian Slate) */
-  --bg-page: #050814;
-  --bg-surface: #0b1120;
-  --bg-elevated: #111a2e;
-  --bg-subtle: #142038;
-  --bg-muted: #1e2d4a;
-  --topbar-bg: rgba(9, 14, 28, 0.68);
-  --auth-bg: #050814;
+  /* Surfaces & Neutrals (Deep Archive Charcoal) */
+  --bg-page: #111318;
+  --bg-surface: #181b22;
+  --bg-elevated: #1e222b;
+  --bg-subtle: #242934;
+  --bg-muted: #2e3442;
+  --topbar-bg: rgba(24, 27, 34, 0.9);
+  --auth-bg: #111318;
   --hero-bg: var(--bg-surface);
-  --overlay-bg: rgba(2, 6, 18, 0.72);
+  --overlay-bg: rgba(8, 10, 14, 0.72);
 
-  /* Typography Colors */
-  --text-primary: #f1f5ff;
-  --text-secondary: #a8b6d1;
-  --text-muted: #7687a6;
+  /* Typography Colors (Warm Parchment Ink) */
+  --text-primary: #f3f0e8;
+  --text-secondary: #b4bac6;
+  --text-muted: #828a99;
 
   /* Borders */
-  --border-light: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.26);
+  --border-light: rgba(243, 240, 232, 0.12);
+  --border-strong: rgba(243, 240, 232, 0.22);
 
-  /* Primary & Analogous Campus Accent Palette */
-  --accent-primary: #818cf8;
-  --accent-primary-hover: #6366f1;
-  --accent-primary-soft: rgba(129, 140, 248, 0.16);
-  --accent-primary-border: rgba(129, 140, 248, 0.34);
-  --accent-primary-text: #c7d2fe;
-  --accent-secondary: #22d3ee;
-  --accent-secondary-soft: rgba(34, 211, 238, 0.14);
-  --accent-gradient: linear-gradient(135deg, #6366f1 0%, #3b82f6 52%, #06b6d4 100%);
-  --focus-ring: rgba(129, 140, 248, 0.34);
+  /* Primary & Archive Accent Palette (Warm Terracotta) */
+  --accent-primary: #ea580c;
+  --accent-primary-hover: #f97316;
+  --accent-primary-soft: rgba(234, 88, 12, 0.16);
+  --accent-primary-border: rgba(234, 88, 12, 0.36);
+  --accent-primary-text: #fed7aa;
+  --accent-secondary: #60a5fa;
+  --accent-secondary-soft: rgba(96, 165, 250, 0.14);
+  --accent-gradient: #ea580c;
+  --focus-ring: rgba(234, 88, 12, 0.36);
 
   /* Semantic Status Colors */
   --success: #34d399;
@@ -4673,6 +4673,29 @@ body.sidebar-open {
   .auth-card {
     padding: 22px 18px;
   }
+}
+
+/* Browser surfaces & tabular numerals */
+::selection {
+  background: var(--accent-primary-soft);
+  color: var(--text-primary);
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--accent-primary);
+}
+
+html {
+  scrollbar-color: var(--border-strong) var(--bg-page);
+}
+
+.stat-value,
+.nav-badge,
+.item-date,
+.handover-date {
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
