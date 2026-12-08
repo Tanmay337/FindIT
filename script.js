@@ -1111,6 +1111,13 @@
     // Render view-specific data
     renderActiveView();
     window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (!options.fromHash && window.history && typeof window.history.pushState === "function") {
+      const targetHash = `#${viewName}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState({ view: viewName }, "", targetHash);
+      }
+    }
   }
 
   function resolveNavHighlight(viewName) {
@@ -3317,6 +3324,14 @@
         closeSidebar();
       } else if (landingMenu && !landingMenu.hidden) {
         closeLandingMenu();
+      }
+    });
+
+    // Browser Back/Forward hash navigation
+    window.addEventListener("hashchange", () => {
+      const hashView = window.location.hash.replace(/^#/, "");
+      if (hashView && document.getElementById(`view-${hashView}`)) {
+        navigateTo(hashView, { fromHash: true });
       }
     });
   }
