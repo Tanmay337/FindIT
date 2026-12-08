@@ -28,6 +28,9 @@
 
   <!-- Authentication Screen (Sign In / Sign Up) -->
   <section id="auth-screen" class="auth-screen" aria-labelledby="auth-heading" hidden>
+    <button type="button" id="btn-auth-back-home" class="btn btn-secondary btn-sm auth-back-home" data-nav="landing">
+      ← Back to Home
+    </button>
     <button type="button" id="btn-auth-theme-toggle" class="btn btn-secondary btn-sm theme-toggle-btn auth-theme-toggle" data-action="toggle-theme" aria-label="Toggle dark mode" aria-pressed="false">
       <span class="theme-icon" aria-hidden="true"></span>
       <span class="theme-label">Dark Mode</span>
@@ -187,9 +190,9 @@
           </span>
         </a>
         <nav class="landing-nav-links">
-          <button type="button" class="btn btn-secondary btn-sm" data-nav="landing">Features</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-nav="landing">How It Works</button>
-          <button type="button" class="btn btn-secondary btn-sm" data-nav="landing">Stats</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-scroll-to="landing-workflow">How It Works</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-scroll-to="landing-stats">Stats</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-scroll-to="landing-preview">Campus Zones</button>
           <button type="button" class="btn btn-ghost btn-sm theme-toggle-btn" data-action="toggle-theme" aria-label="Toggle dark mode">
             <span class="theme-icon" aria-hidden="true"></span>
           </button>
@@ -276,7 +279,7 @@
       </section>
 
       <!-- 3-Step Workflow -->
-      <section class="landing-workflow" aria-labelledby="workflow-heading">
+      <section id="landing-workflow" class="landing-workflow" aria-labelledby="workflow-heading">
         <div class="landing-section-header">
           <h2 id="workflow-heading">How FindIt Works</h2>
           <p class="landing-section-subtitle">Designed around student feedback to stop wasted trips and prevent false claims.</p>
@@ -319,7 +322,7 @@
       </section>
 
       <!-- Live Campus Stats -->
-      <section class="landing-stats" aria-labelledby="stats-heading">
+      <section id="landing-stats" class="landing-stats" aria-labelledby="stats-heading">
         <div class="landing-section-header">
           <h2 id="stats-heading">Campus Recovery Stats</h2>
           <p class="landing-section-subtitle">Real-time numbers from the FindIt network.</p>
@@ -372,14 +375,14 @@
             </div>
             <div class="landing-stat-body">
               <strong id="landing-stat-users" class="landing-stat-value">0</strong>
-              <span class="landing-stat-label">Verified Students</span>
+              <span class="landing-stat-label">Campus Students</span>
             </div>
           </article>
         </div>
       </section>
 
       <!-- Recent Categories/Zones Preview -->
-      <section class="landing-preview" aria-labelledby="preview-heading">
+      <section id="landing-preview" class="landing-preview" aria-labelledby="preview-heading">
         <div class="landing-section-header">
           <h2 id="preview-heading">What's Being Found on Campus</h2>
           <p class="landing-section-subtitle">Browse active categories and zones — no login needed to see what's out there.</p>

@@ -481,10 +481,12 @@
 
     const appShell = document.getElementById("app-shell");
     const mobileNav = document.getElementById("mobile-bottom-nav");
+    const landingScreen = document.getElementById("landing-screen");
     const authScreen = document.getElementById("auth-screen");
 
     if (appShell) appShell.hidden = true;
     if (mobileNav) mobileNav.hidden = true;
+    if (landingScreen) landingScreen.hidden = true;
     if (authScreen) authScreen.hidden = false;
 
     setAuthTab(tab);
@@ -493,10 +495,12 @@
   }
 
   function showAppShell() {
+    const landingScreen = document.getElementById("landing-screen");
     const authScreen = document.getElementById("auth-screen");
     const appShell = document.getElementById("app-shell");
     const mobileNav = document.getElementById("mobile-bottom-nav");
 
+    if (landingScreen) landingScreen.hidden = true;
     if (authScreen) authScreen.hidden = true;
     if (appShell) appShell.hidden = false;
     if (mobileNav) mobileNav.hidden = false;
@@ -1292,53 +1296,46 @@
      VIEW 2: Browse & Search Items
      ------------------------------------------------------------------------ */
   function updateZoneFilters() {
-    const activeItems = state.items.filter(item => item.status === 'active');
-    const customZones = [...new Set(activeItems.map(item => item.zone).filter(Boolean))];
+    const allItemZones = [...new Set(state.items.map((item) => item.zone).filter(Boolean))];
     const standardZones = [
-      "Library", "Science Block", "Cafeteria", "Main Gate", 
-      "Sports Complex", "Engineering Block", "Lecture Hall", 
+      "Library", "Science Block", "Cafeteria", "Main Gate",
+      "Sports Complex", "Engineering Block", "Lecture Hall",
       "Admin Block", "Hostel Area"
     ];
-    
-    // Combine standard zones with custom zones, keeping standard zones first
-    const allZones = [...standardZones];
-    customZones.forEach(zone => {
-      if (!standardZones.includes(zone) && !allZones.includes(zone)) {
-        allZones.push(zone);
-      }
-    });
-    
+
+    const customOnly = allItemZones.filter((z) => !standardZones.includes(z));
+
     const zoneSelects = [
       document.getElementById("browse-zone"),
       document.getElementById("home-zone-filter"),
       document.getElementById("report-zone")
     ];
-    
-    zoneSelects.forEach(select => {
+
+    zoneSelects.forEach((select) => {
       if (!select) return;
       const currentValue = select.value;
       const isReportZone = select.id === "report-zone";
-      
-      // Build options
-      let options = '<option value="">Select campus zone</option>';
-      standardZones.forEach(zone => {
+
+      let options = isReportZone
+        ? '<option value="">Select campus zone</option>'
+        : '<option value="">All Campus Zones</option>';
+
+      standardZones.forEach((zone) => {
         options += `<option value="${escapeHtml(zone)}">${escapeHtml(zone)}</option>`;
       });
-      
-      // Add custom zones
-      const customOnly = customZones.filter(z => !standardZones.includes(z));
-      if (customOnly.length > 0) {
-        customOnly.forEach(zone => {
-          options += `<option value="${escapeHtml(zone)}">${escapeHtml(zone)}</option>`;
-        });
-      }
-      
+
+      customOnly.forEach((zone) => {
+        options += `<option value="${escapeHtml(zone)}">${escapeHtml(zone)}</option>`;
+      });
+
       if (isReportZone) {
         options += '<option value="__other__">Other (Custom Place)</option>';
       }
-      
+
       select.innerHTML = options;
-      select.value = currentValue;
+      if ([...select.options].some((opt) => opt.value === currentValue)) {
+        select.value = currentValue;
+      }
     });
   }
 
@@ -1425,6 +1422,7 @@
     setFieldError("report-title", "err-report-title", "");
     setFieldError("report-category", "err-report-category", "");
     setFieldError("report-zone", "err-report-zone", "");
+    setFieldError("report-custom-zone", "err-report-custom-zone", "");
     setFieldError("report-description", "err-report-description", "");
     setFieldError("report-date", "err-report-date", "");
     setFieldError(null, "err-report-custody", "");
@@ -2966,7 +2964,21 @@
     document.addEventListener("click", (event) => {
       const authTab = event.target.closest("[data-auth-tab]");
       if (authTab) {
-        setAuthTab(authTab.dataset.authTab);
+        const authScreen = document.getElementById("auth-screen");
+        if (authScreen && authScreen.hidden) {
+          showAuthScreen(authTab.dataset.authTab);
+        } else {
+          setAuthTab(authTab.dataset.authTab);
+        }
+        return;
+      }
+
+      const scrollTarget = event.target.closest("[data-scroll-to]");
+      if (scrollTarget) {
+        const sectionEl = document.getElementById(scrollTarget.dataset.scrollTo);
+        if (sectionEl) {
+          sectionEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
         return;
       }
 
@@ -2982,6 +2994,11 @@
       const navTrigger = event.target.closest("[data-nav]");
       if (navTrigger) {
         const destination = navTrigger.dataset.nav;
+        if (destination === "landing") {
+          event.preventDefault();
+          showLandingScreen();
+          return;
+        }
         navigateTo(destination);
         return;
       }
@@ -3157,6 +3174,8 @@
           customZoneGroup.hidden = reportZoneSelect.value !== "__other__";
           if (!customZoneGroup.hidden) {
             document.getElementById("report-custom-zone").focus();
+          } else {
+            setFieldError("report-custom-zone", "err-report-custom-zone", "");
           }
         }
       });
@@ -3167,6 +3186,7 @@
       ["report-title", "err-report-title"],
       ["report-category", "err-report-category"],
       ["report-zone", "err-report-zone"],
+      ["report-custom-zone", "err-report-custom-zone"],
       ["report-description", "err-report-description"],
       ["report-date", "err-report-date"],
       ["report-secret-question", "err-report-question"],

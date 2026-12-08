@@ -2728,6 +2728,12 @@ code {
   right: 20px;
 }
 
+.auth-back-home {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+}
+
 .auth-card {
   width: 100%;
   max-width: 470px;
@@ -4024,6 +4030,11 @@ code {
   .auth-theme-toggle {
     top: 14px;
     right: 14px;
+  }
+
+  .auth-back-home {
+    top: 14px;
+    left: 14px;
   }
 
   .auth-card {
