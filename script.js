@@ -435,6 +435,42 @@
   }
 
   /* ------------------------------------------------------------------------
+     Password Visibility Helpers
+     ------------------------------------------------------------------------ */
+  const EYE_ICON_SVG =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  const EYE_OFF_ICON_SVG =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg>';
+
+  function syncPasswordToggleBtn(btn, isVisible) {
+    if (!btn) return;
+    btn.innerHTML = isVisible ? EYE_OFF_ICON_SVG : EYE_ICON_SVG;
+    btn.setAttribute("aria-pressed", isVisible ? "true" : "false");
+    btn.setAttribute("aria-label", isVisible ? "Hide password" : "Show password");
+    btn.setAttribute("title", isVisible ? "Hide password" : "Show password");
+  }
+
+  function togglePasswordVisibility(btn) {
+    if (!btn) return;
+    const inputId = btn.dataset.target;
+    const input = inputId ? document.getElementById(inputId) : null;
+    if (!input) return;
+    const willShow = input.type === "password";
+    input.type = willShow ? "text" : "password";
+    syncPasswordToggleBtn(btn, willShow);
+    input.focus();
+  }
+
+  function resetPasswordToggles() {
+    document.querySelectorAll('[data-action="toggle-password"]').forEach((btn) => {
+      const inputId = btn.dataset.target;
+      const input = inputId ? document.getElementById(inputId) : null;
+      if (input) input.type = "password";
+      syncPasswordToggleBtn(btn, false);
+    });
+  }
+
+  /* ------------------------------------------------------------------------
      Authentication Session & Screen Helpers
      ------------------------------------------------------------------------ */
   function loadAuthSession() {
@@ -490,6 +526,7 @@
     setAuthError("auth-reset-error", "");
     const resetSuccess = document.getElementById("auth-reset-success");
     if (resetSuccess) resetSuccess.hidden = true;
+    resetPasswordToggles();
   }
 
   function showAuthScreen(tab = "signin") {
@@ -546,6 +583,7 @@
     persistState();
     ui.modUsersDirectory = null;
     ui.modUsersLoadedOnce = false;
+    resetPasswordToggles();
     showAppShell();
     ui.activeView = "home";
     ui.previousView = "home";
@@ -698,25 +736,34 @@
   }
 
   function handleLogout() {
-    clearAuthSession();
-    const api = getApiClient();
-    if (api && api.logout) {
-      api.logout();
-    }
-    ui.selectedItemId = null;
-    ui.selectedClaimId = null;
-    ui.modUsersDirectory = null;
-    ui.modUsersLoadedOnce = false;
-    ui.activeView = "home";
-    ui.previousView = "browse";
+    openConfirmModal({
+      title: "Log Out?",
+      message: "Are you sure you want to log out?",
+      confirmLabel: "Log Out",
+      danger: true,
+      onConfirm: () => {
+        clearAuthSession();
+        const api = getApiClient();
+        if (api && api.logout) {
+          api.logout();
+        }
+        ui.selectedItemId = null;
+        ui.selectedClaimId = null;
+        ui.modUsersDirectory = null;
+        ui.modUsersLoadedOnce = false;
+        ui.activeView = "home";
+        ui.previousView = "browse";
 
-    const signInForm = document.getElementById("signin-form");
-    const signUpForm = document.getElementById("signup-form");
-    if (signInForm) signInForm.reset();
-    if (signUpForm) signUpForm.reset();
+        const signInForm = document.getElementById("signin-form");
+        const signUpForm = document.getElementById("signup-form");
+        if (signInForm) signInForm.reset();
+        if (signUpForm) signUpForm.reset();
+        resetPasswordToggles();
 
-    showAuthScreen("signin");
-    showToast("You have been logged out.", "info");
+        showAuthScreen("signin");
+        showToast("You have been logged out.", "info");
+      }
+    });
   }
 
   async function refreshNotificationsFromBackend() {
@@ -1528,6 +1575,25 @@
     setFieldError("report-secret-answer", "err-report-answer", "");
   }
 
+  function hasReportFormDraft() {
+    const ids = [
+      "report-title",
+      "report-category",
+      "report-zone",
+      "report-custom-zone",
+      "report-description",
+      "report-location-detail",
+      "report-secret-question",
+      "report-secret-answer",
+      "report-handover-note"
+    ];
+    if (ui.pendingPhotoDataUrl) return true;
+    return ids.some((id) => {
+      const el = document.getElementById(id);
+      return Boolean(el && String(el.value || "").trim());
+    });
+  }
+
   function resetReportForm() {
     const form = document.getElementById("report-form");
     form.reset();
@@ -1692,84 +1758,94 @@
         ? `Collect at ${locationDetail || `${zone} Guard Booth`} with campus ID.`
         : `Private meetup arranged in ${zone}.`);
 
-    const api = getApiClient();
-    if (backendConnected && api && api.createItem) {
-      const submitBtn = event.target.querySelector('button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
-      try {
-        const res = await api.createItem({
+    openConfirmModal({
+      title: "Publish Found Item Report?",
+      message: `Are you sure you want to publish "${title}" (${custodyStatus}) to the campus board? Your secret verification answer stays hidden.`,
+      confirmLabel: "Publish Report",
+      danger: false,
+      onConfirm: async () => {
+        const api = getApiClient();
+        const reportForm = document.getElementById("report-form");
+        const submitBtn = reportForm ? reportForm.querySelector('button[type="submit"]') : null;
+
+        if (backendConnected && api && api.createItem) {
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            const res = await api.createItem({
+              title,
+              category,
+              description,
+              zone,
+              locationDetail,
+              dateFound,
+              custodyStatus,
+              finderId: user.id,
+              finderName: user.name,
+              secretQuestion,
+              secretAnswer,
+              handoverNote: effectiveHandoverNote,
+              privatePhoto: ui.pendingPhotoDataUrl
+            });
+            const createdItem = res && res.data ? res.data : null;
+            if (createdItem) {
+              state.items.unshift(createdItem);
+              persistState();
+            }
+            await refreshNotificationsFromBackend();
+            resetReportForm();
+            showToast(
+              `Report ${createdItem ? createdItem.id : ""} submitted to database! It is now visible in Browse Items and My Reports.`,
+              "success"
+            );
+            navigateTo("my-reports");
+          } catch (err) {
+            showToast(err.message || "Failed to submit report to server.", "error");
+          } finally {
+            if (submitBtn) submitBtn.disabled = false;
+          }
+          return;
+        }
+
+        const newItem = {
+          id: generateUniqueId("ITM", state.items),
           title,
           category,
           description,
           zone,
           locationDetail,
           dateFound,
+          reportedAt: new Date().toISOString(),
           custodyStatus,
+          status: "active",
           finderId: user.id,
           finderName: user.name,
           secretQuestion,
           secretAnswer,
           handoverNote: effectiveHandoverNote,
-          privatePhoto: ui.pendingPhotoDataUrl
-        });
-        const createdItem = res && res.data ? res.data : null;
-        if (createdItem) {
-          state.items.unshift(createdItem);
-          persistState();
+          privatePhoto: ui.pendingPhotoDataUrl,
+          recoveredAt: null
+        };
+
+        state.items.unshift(newItem);
+        const saved = persistState();
+        if (!saved) {
+          state.items.shift();
+          return;
         }
-        await refreshNotificationsFromBackend();
+
+        addNotification({
+          type: "Report Submitted",
+          message: `Found item "${newItem.title}" (${newItem.id}) is now live on the campus noticeboard.`,
+          targetView: "my-reports",
+          targetId: newItem.id,
+          audienceUserId: user.id
+        });
+
         resetReportForm();
-        showToast(
-          `Report ${createdItem ? createdItem.id : ""} submitted to database! It is now visible in Browse Items and My Reports.`,
-          "success"
-        );
+        showToast(`Report ${newItem.id} submitted! It is now visible in Browse Items and My Reports.`, "success");
         navigateTo("my-reports");
-      } catch (err) {
-        showToast(err.message || "Failed to submit report to server.", "error");
-      } finally {
-        if (submitBtn) submitBtn.disabled = false;
       }
-      return;
-    }
-
-    const newItem = {
-      id: generateUniqueId("ITM", state.items),
-      title,
-      category,
-      description,
-      zone,
-      locationDetail,
-      dateFound,
-      reportedAt: new Date().toISOString(),
-      custodyStatus,
-      status: "active",
-      finderId: user.id,
-      finderName: user.name,
-      secretQuestion,
-      secretAnswer,
-      handoverNote: effectiveHandoverNote,
-      privatePhoto: ui.pendingPhotoDataUrl,
-      recoveredAt: null
-    };
-
-    state.items.unshift(newItem);
-    const saved = persistState();
-    if (!saved) {
-      state.items.shift();
-      return;
-    }
-
-    addNotification({
-      type: "Report Submitted",
-      message: `Found item "${newItem.title}" (${newItem.id}) is now live on the campus noticeboard.`,
-      targetView: "my-reports",
-      targetId: newItem.id,
-      audienceUserId: user.id
     });
-
-    resetReportForm();
-    showToast(`Report ${newItem.id} submitted! It is now visible in Browse Items and My Reports.`, "success");
-    navigateTo("my-reports");
   }
 
   /* ------------------------------------------------------------------------
@@ -2043,73 +2119,83 @@
       return;
     }
 
-    const api = getApiClient();
-    if (backendConnected && api && api.createClaim) {
-      const submitBtn = event.target.querySelector('button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
-      try {
-        const res = await api.createClaim({
+    openConfirmModal({
+      title: "Submit Ownership Claim?",
+      message: `Are you sure you want to submit this ownership answer for "${item.title}"? The finder will review it privately.`,
+      confirmLabel: "Submit Claim",
+      danger: false,
+      onConfirm: async () => {
+        const api = getApiClient();
+        const claimForm = document.getElementById("claim-form");
+        const submitBtn = claimForm ? claimForm.querySelector('button[type="submit"]') : null;
+
+        if (backendConnected && api && api.createClaim) {
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            const res = await api.createClaim({
+              itemId: item.id,
+              claimantId: user.id,
+              claimantName: user.name,
+              answer,
+              note
+            });
+            const createdClaim = res && res.data ? res.data : null;
+            if (createdClaim) {
+              state.claims.unshift(createdClaim);
+              persistState();
+            }
+            await refreshNotificationsFromBackend();
+            showToast(
+              `Claim ${createdClaim ? createdClaim.id : ""} submitted! Track its status in My Claims.`,
+              "success"
+            );
+            navigateTo("my-claims");
+          } catch (err) {
+            showToast(err.message || "Failed to submit ownership claim.", "error");
+          } finally {
+            if (submitBtn) submitBtn.disabled = false;
+          }
+          return;
+        }
+
+        const newClaim = {
+          id: generateUniqueId("CLM", state.claims),
           itemId: item.id,
           claimantId: user.id,
           claimantName: user.name,
           answer,
-          note
+          note,
+          status: "pending",
+          createdAt: new Date().toISOString(),
+          reviewedAt: null,
+          handover: null
+        };
+
+        state.claims.unshift(newClaim);
+        persistState();
+
+        // Notify finder about incoming claim
+        addNotification({
+          type: "New Ownership Claim",
+          message: `${user.name} submitted claim ${newClaim.id} for "${item.title}" (${item.id}).`,
+          targetView: "review-claim",
+          targetId: newClaim.id,
+          audienceUserId: item.finderId
         });
-        const createdClaim = res && res.data ? res.data : null;
-        if (createdClaim) {
-          state.claims.unshift(createdClaim);
-          persistState();
-        }
-        await refreshNotificationsFromBackend();
-        showToast(
-          `Claim ${createdClaim ? createdClaim.id : ""} submitted! Track its status in My Claims.`,
-          "success"
-        );
+
+        // Notify claimant as confirmation
+        addNotification({
+          type: "Claim Submitted",
+          message: `Your claim ${newClaim.id} for "${item.title}" was sent to the finder for verification.`,
+          targetView: "my-claims",
+          targetId: newClaim.id,
+          audienceUserId: user.id
+        });
+
+        showToast(`Claim ${newClaim.id} submitted! Track its status in My Claims.`, "success");
         navigateTo("my-claims");
-      } catch (err) {
-        showToast(err.message || "Failed to submit ownership claim.", "error");
-      } finally {
-        if (submitBtn) submitBtn.disabled = false;
       }
-      return;
-    }
-
-    const newClaim = {
-      id: generateUniqueId("CLM", state.claims),
-      itemId: item.id,
-      claimantId: user.id,
-      claimantName: user.name,
-      answer,
-      note,
-      status: "pending",
-      createdAt: new Date().toISOString(),
-      reviewedAt: null,
-      handover: null
-    };
-
-    state.claims.unshift(newClaim);
-    persistState();
-
-    // Notify finder about incoming claim
-    addNotification({
-      type: "New Ownership Claim",
-      message: `${user.name} submitted claim ${newClaim.id} for "${item.title}" (${item.id}).`,
-      targetView: "review-claim",
-      targetId: newClaim.id,
-      audienceUserId: item.finderId
     });
-
-    // Notify claimant as confirmation
-    addNotification({
-      type: "Claim Submitted",
-      message: `Your claim ${newClaim.id} for "${item.title}" was sent to the finder for verification.`,
-      targetView: "my-claims",
-      targetId: newClaim.id,
-      audienceUserId: user.id
-    });
-
-    showToast(`Claim ${newClaim.id} submitted! Track its status in My Claims.`, "success");
-    navigateTo("my-claims");
   }
 
   /* ------------------------------------------------------------------------
@@ -2309,61 +2395,69 @@
       instructions
     };
 
-    const api = getApiClient();
-    if (backendConnected && api && api.reviewClaim) {
-      const approveBtn = document.getElementById("btn-approve-claim");
-      if (approveBtn) approveBtn.disabled = true;
-      try {
-        const res = await api.reviewClaim(claim.id, {
-          status: "approved",
-          handover: handoverPayload
-        });
-        const updatedClaim = res && res.data ? res.data : null;
-        if (updatedClaim) {
-          Object.assign(claim, updatedClaim);
-        } else {
-          claim.status = "approved";
-          claim.reviewedAt = new Date().toISOString();
-          claim.handover = handoverPayload;
+    openConfirmModal({
+      title: "Approve Ownership Claim?",
+      message: `Are you sure you want to approve ${claim.claimantName}'s claim for "${item.title}"? Private handover instructions will unlock immediately.`,
+      confirmLabel: "Approve & Unlock",
+      danger: false,
+      onConfirm: async () => {
+        const api = getApiClient();
+        if (backendConnected && api && api.reviewClaim) {
+          const approveBtn = document.getElementById("btn-approve-claim");
+          if (approveBtn) approveBtn.disabled = true;
+          try {
+            const res = await api.reviewClaim(claim.id, {
+              status: "approved",
+              handover: handoverPayload
+            });
+            const updatedClaim = res && res.data ? res.data : null;
+            if (updatedClaim) {
+              Object.assign(claim, updatedClaim);
+            } else {
+              claim.status = "approved";
+              claim.reviewedAt = new Date().toISOString();
+              claim.handover = handoverPayload;
+            }
+            persistState();
+            await refreshNotificationsFromBackend();
+            showToast("Claim approved! Verified handover details are now unlocked.", "success");
+            navigateTo("handover", { claimId: claim.id, returnTo: "my-reports" });
+          } catch (err) {
+            showToast(err.message || "Failed to approve claim.", "error");
+          } finally {
+            if (approveBtn) approveBtn.disabled = false;
+          }
+          return;
         }
+
+        claim.status = "approved";
+        claim.reviewedAt = new Date().toISOString();
+        claim.handover = handoverPayload;
+
         persistState();
-        await refreshNotificationsFromBackend();
+
+        // Notify claimant
+        addNotification({
+          type: "Claim Approved",
+          message: `Your claim ${claim.id} for "${item.title}" was approved! View private handover details.`,
+          targetView: "handover",
+          targetId: claim.id,
+          audienceUserId: claim.claimantId
+        });
+
+        // Notify finder confirmation
+        addNotification({
+          type: "Claim Approved",
+          message: `You approved claim ${claim.id} by ${claim.claimantName} for "${item.title}".`,
+          targetView: "handover",
+          targetId: claim.id,
+          audienceUserId: user.id
+        });
+
         showToast("Claim approved! Verified handover details are now unlocked.", "success");
         navigateTo("handover", { claimId: claim.id, returnTo: "my-reports" });
-      } catch (err) {
-        showToast(err.message || "Failed to approve claim.", "error");
-      } finally {
-        if (approveBtn) approveBtn.disabled = false;
       }
-      return;
-    }
-
-    claim.status = "approved";
-    claim.reviewedAt = new Date().toISOString();
-    claim.handover = handoverPayload;
-
-    persistState();
-
-    // Notify claimant
-    addNotification({
-      type: "Claim Approved",
-      message: `Your claim ${claim.id} for "${item.title}" was approved! View private handover details.`,
-      targetView: "handover",
-      targetId: claim.id,
-      audienceUserId: claim.claimantId
     });
-
-    // Notify finder confirmation
-    addNotification({
-      type: "Claim Approved",
-      message: `You approved claim ${claim.id} by ${claim.claimantName} for "${item.title}".`,
-      targetView: "handover",
-      targetId: claim.id,
-      audienceUserId: user.id
-    });
-
-    showToast("Claim approved! Verified handover details are now unlocked.", "success");
-    navigateTo("handover", { claimId: claim.id, returnTo: "my-reports" });
   }
 
   function handleRejectClaim() {
@@ -3352,6 +3446,7 @@
       successEl.hidden = true;
     }
     const studentIdInput = document.getElementById("reset-student-id");
+    resetPasswordToggles();
     if (studentIdInput) studentIdInput.focus();
   }
 
@@ -3383,55 +3478,64 @@
       return;
     }
 
-    const submitBtn = document.getElementById("btn-reset-password");
-    if (submitBtn) submitBtn.disabled = true;
+    openConfirmModal({
+      title: "Reset Account Password?",
+      message: `Are you sure you want to update the password for Student ID ${studentId}?`,
+      confirmLabel: "Reset Password",
+      danger: false,
+      onConfirm: async () => {
+        const submitBtn = document.getElementById("btn-reset-password");
+        if (submitBtn) submitBtn.disabled = true;
 
-    try {
-      const isHttp =
-        window.location &&
-        (window.location.protocol === "http:" || window.location.protocol === "https:");
-      const api = getApiClient();
+        try {
+          const isHttp =
+            window.location &&
+            (window.location.protocol === "http:" || window.location.protocol === "https:");
+          const api = getApiClient();
 
-      if (isHttp && api && api.resetPassword) {
-        const result = await api.resetPassword({
-          studentId,
-          email,
-          newPassword
-        });
-        if (!result || !result.data) {
-          throw new Error("Password reset failed.");
+          if (isHttp && api && api.resetPassword) {
+            const result = await api.resetPassword({
+              studentId,
+              email,
+              newPassword
+            });
+            if (!result || !result.data) {
+              throw new Error("Password reset failed.");
+            }
+            backendConnected = true;
+          } else {
+            // Offline fallback
+            const users = getUsersList();
+            const user = users.find(
+              (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
+            );
+            if (!user || !user.email || user.email.trim().toLowerCase() !== email.toLowerCase()) {
+              throw new Error("Student ID and Campus Email do not match our records.");
+            }
+            user.localPassword = newPassword;
+            persistState();
+          }
+
+          document.getElementById("reset-form").reset();
+          resetPasswordToggles();
+          if (successEl) {
+            successEl.textContent = "Password reset successfully! Redirecting to Sign In...";
+            successEl.hidden = false;
+          }
+          showToast("Password has been reset successfully. You can now sign in.", "success");
+
+          setTimeout(() => {
+            showAuthScreen("signin");
+            const signInId = document.getElementById("signin-student-id");
+            if (signInId) signInId.value = studentId;
+          }, 1200);
+        } catch (err) {
+          setAuthError("auth-reset-error", err.message || "Password reset failed. Please try again.");
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
-        backendConnected = true;
-      } else {
-        // Offline fallback
-        const users = getUsersList();
-        const user = users.find(
-          (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
-        );
-        if (!user || !user.email || user.email.trim().toLowerCase() !== email.toLowerCase()) {
-          throw new Error("Student ID and Campus Email do not match our records.");
-        }
-        user.localPassword = newPassword;
-        persistState();
       }
-
-      document.getElementById("reset-form").reset();
-      if (successEl) {
-        successEl.textContent = "Password reset successfully! Redirecting to Sign In...";
-        successEl.hidden = false;
-      }
-      showToast("Password has been reset successfully. You can now sign in.", "success");
-
-      setTimeout(() => {
-        showAuthScreen("signin");
-        const signInId = document.getElementById("signin-student-id");
-        if (signInId) signInId.value = studentId;
-      }, 1200);
-    } catch (err) {
-      setAuthError("auth-reset-error", err.message || "Password reset failed. Please try again.");
-    } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -3512,6 +3616,8 @@
         navigateTo("handover", { claimId: actionBtn.dataset.claimId, returnTo: ui.activeView });
       } else if (action === "toggle-theme") {
         toggleTheme();
+      } else if (action === "toggle-password") {
+        togglePasswordVisibility(actionBtn);
       } else if (action === "logout") {
         handleLogout();
       } else if (action === "open-notification") {
@@ -3649,14 +3755,38 @@
     // Report Found Item form
     document.getElementById("report-form").addEventListener("submit", handleReportSubmit);
     document.getElementById("btn-reset-report-form").addEventListener("click", () => {
-      resetReportForm();
-      showToast("Form cleared.", "info");
+      if (!hasReportFormDraft()) {
+        resetReportForm();
+        showToast("Form is already blank.", "info");
+        return;
+      }
+      openConfirmModal({
+        title: "Clear Report Form?",
+        message: "Are you sure you want to clear everything you entered in the report form?",
+        confirmLabel: "Clear Form",
+        danger: true,
+        onConfirm: () => {
+          resetReportForm();
+          showToast("Form cleared.", "info");
+        }
+      });
     });
     document.getElementById("report-photo").addEventListener("change", (event) => {
       const file = event.target.files && event.target.files[0];
       handlePhotoSelection(file);
     });
-    document.getElementById("btn-remove-photo").addEventListener("click", clearPendingPhoto);
+    document.getElementById("btn-remove-photo").addEventListener("click", () => {
+      openConfirmModal({
+        title: "Remove Evidence Photo?",
+        message: "Are you sure you want to remove the attached private evidence photo?",
+        confirmLabel: "Remove Photo",
+        danger: true,
+        onConfirm: () => {
+          clearPendingPhoto();
+          showToast("Private photo removed.", "info");
+        }
+      });
+    });
     
     // Custom zone toggle
     const reportZoneSelect = document.getElementById("report-zone");
@@ -3805,6 +3935,7 @@
      ------------------------------------------------------------------------ */
   async function init() {
     applyTheme(getResolvedTheme(), false);
+    resetPasswordToggles();
     bindEvents();
     prepareReportFormDefaults();
     updateConnectionIndicators();

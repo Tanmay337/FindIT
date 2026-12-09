@@ -68,7 +68,10 @@
           </div>
           <div class="form-field">
             <label for="signin-password">Password</label>
-            <input type="password" id="signin-password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
+            <div class="password-input-wrap">
+              <input type="password" id="signin-password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
+              <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signin-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+            </div>
           </div>
           <div class="form-field form-field-link">
             <a href="#" id="btn-forgot-password" class="btn-link">Forgot Password?</a>
@@ -112,11 +115,17 @@
           <div class="form-row-2">
             <div class="form-field">
               <label for="signup-password">Password</label>
-              <input type="password" id="signup-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+              <div class="password-input-wrap">
+                <input type="password" id="signup-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signup-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+              </div>
             </div>
             <div class="form-field">
               <label for="signup-confirm-password">Confirm Password</label>
-              <input type="password" id="signup-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+              <div class="password-input-wrap">
+                <input type="password" id="signup-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signup-confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+              </div>
             </div>
           </div>
           <p id="auth-signup-error" class="auth-error" role="alert" hidden></p>
@@ -150,11 +159,17 @@
           <div class="form-row-2">
             <div class="form-field">
               <label for="reset-new-password">New Password</label>
-              <input type="password" id="reset-new-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+              <div class="password-input-wrap">
+                <input type="password" id="reset-new-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="reset-new-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+              </div>
             </div>
             <div class="form-field">
               <label for="reset-confirm-password">Confirm Password</label>
-              <input type="password" id="reset-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+              <div class="password-input-wrap">
+                <input type="password" id="reset-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="reset-confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+              </div>
             </div>
           </div>
 
