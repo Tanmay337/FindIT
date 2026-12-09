@@ -8,12 +8,11 @@
 const db = require('../../../lib/db');
 const {
   handlePreflight,
-  getRequestUrl,
   getRouteId,
   parseBody,
   generateId,
   mapItem,
-  isListingModerator,
+  requireListingModerator,
   sendError,
 } = require('../../../lib/api-utils');
 
@@ -151,28 +150,10 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'DELETE') {
-      const url = getRequestUrl(req);
       const body = await parseBody(req);
-      const requesterId =
-        (req.headers && (req.headers['x-user-id'] || req.headers['X-User-Id'])) ||
-        url.searchParams.get('requesterId') ||
-        (body && body.requesterId) ||
-        '';
+      const moderator = await requireListingModerator(req, db, body);
 
-      if (!requesterId) {
-        return res.status(403).json({
-          success: false,
-          error: 'Only the mod account can remove listings.',
-        });
-      }
-
-      const userRes = await db.query(
-        'SELECT id, student_id, name FROM users WHERE id = $1 OR LOWER(student_id) = LOWER($1) LIMIT 1',
-        [String(requesterId).trim()]
-      );
-      const requester = userRes.rows[0] || { id: String(requesterId).trim() };
-
-      if (!isListingModerator(requester)) {
+      if (!moderator) {
         return res.status(403).json({
           success: false,
           error: 'Only the mod account can remove listings.',

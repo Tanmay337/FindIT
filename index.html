@@ -627,6 +627,18 @@
               <span>Traffic Dashboard</span>
             </button>
           </li>
+          <li id="nav-item-mod-users" hidden>
+            <button type="button" class="nav-item" data-nav="mod-users">
+              <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              <span>All Users</span>
+              <span id="nav-users-count" class="nav-pill">0</span>
+            </button>
+          </li>
         </ul>
       </nav>
 
@@ -1853,6 +1865,129 @@
               <!-- Traffic chart will be rendered here -->
               <div class="chart-placeholder">Chart visualization</div>
             </div>
+          </div>
+        </section>
+
+        <!-- ================================================================ -->
+        <!-- VIEW 11: MODERATOR USERS DIRECTORY (MOD ONLY)                    -->
+        <!-- ================================================================ -->
+        <section id="view-mod-users" class="view" data-view="mod-users" aria-labelledby="mod-users-heading" hidden>
+          <div class="page-header">
+            <div>
+              <h1 id="mod-users-heading">Campus Users Directory</h1>
+              <p class="page-subtitle">Moderator ledger of all registered student accounts, contact details, and activity counts.</p>
+            </div>
+            <button type="button" id="btn-refresh-users" class="btn btn-secondary btn-sm">Refresh List</button>
+          </div>
+
+          <div class="stats-grid" aria-label="Registered account statistics">
+            <article class="stat-card">
+              <div class="stat-icon stat-icon-blue" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+              </div>
+              <div class="stat-body">
+                <span class="stat-label">Registered Accounts</span>
+                <strong id="mod-stat-total-users" class="stat-value">0</strong>
+                <span class="stat-caption">All users in database</span>
+              </div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon stat-icon-amber" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+              </div>
+              <div class="stat-body">
+                <span class="stat-label">Active Reporters</span>
+                <strong id="mod-stat-contributors" class="stat-value">0</strong>
+                <span class="stat-caption">Users who filed reports</span>
+              </div>
+            </article>
+
+            <article class="stat-card">
+              <div class="stat-icon stat-icon-green" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  <polyline points="9 12 11 14 15 10"></polyline>
+                </svg>
+              </div>
+              <div class="stat-body">
+                <span class="stat-label">Claim Submitters</span>
+                <strong id="mod-stat-claimants" class="stat-value">0</strong>
+                <span class="stat-caption">Users who requested handovers</span>
+              </div>
+            </article>
+          </div>
+
+          <div class="filter-panel mod-users-filter-card" role="search" aria-label="Filter registered accounts">
+            <div class="mod-users-toolbar">
+              <div class="filter-field">
+                <label for="mod-users-search">Search Accounts</label>
+                <div class="search-input-wrap">
+                  <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input type="search" id="mod-users-search" class="form-input" placeholder="Search by name, Student ID, email, or department...">
+                </div>
+              </div>
+
+              <div class="filter-field">
+                <label for="mod-users-activity-filter">Filter Accounts</label>
+                <select id="mod-users-activity-filter" class="form-select">
+                  <option value="all">All Accounts</option>
+                  <option value="reporters">Has Filed Reports</option>
+                  <option value="claimants">Has Submitted Claims</option>
+                  <option value="with-email">Has Email Listed</option>
+                </select>
+              </div>
+
+              <div class="filter-field">
+                <label for="mod-users-sort">Sort By</label>
+                <select id="mod-users-sort" class="form-select">
+                  <option value="newest" selected>Newest Registered</option>
+                  <option value="oldest">Oldest First</option>
+                  <option value="name">Name (A&ndash;Z)</option>
+                  <option value="most-reports">Most Reports</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="results-meta">
+            <p id="mod-users-results-count" aria-live="polite">Showing 0 accounts</p>
+            <span class="privacy-pill">Moderator access only</span>
+          </div>
+
+          <div id="mod-users-table-wrap" class="table-container" aria-live="polite">
+            <table class="data-table mod-users-table">
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Student ID</th>
+                  <th>Department</th>
+                  <th>Email</th>
+                  <th>Activity</th>
+                  <th>Joined</th>
+                </tr>
+              </thead>
+              <tbody id="mod-users-table-body">
+                <tr><td colspan="6">Loading registered accounts...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="mod-users-empty" class="empty-state" hidden>
+            <h2>No matching accounts found</h2>
+            <p>Try clearing the search query or switching the account filter.</p>
+            <button type="button" id="btn-mod-users-clear" class="btn btn-secondary">Clear Filters</button>
           </div>
         </section>
 

@@ -25,7 +25,7 @@
     api.setCurrentUser(activeUserId);
 
     const [users, items, claims, notifications] = await Promise.all([
-      api.getUsers({ limit: 100 }),
+      api.getUsers({ limit: 500 }),
       api.getItems({ status: 'all', limit: 1000 }),
       api.getClaims({ limit: 1000 }),
       api.getNotifications(activeUserId, { limit: 50 }),

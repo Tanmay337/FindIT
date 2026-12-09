@@ -70,6 +70,20 @@
       return response.data || [];
     }
 
+    async getModeratorUsers(requesterId = this.currentUserId, filters = {}) {
+      const effectiveRequester = requesterId || this.currentUserId || '';
+      const params = new URLSearchParams({
+        moderator: 'true',
+        requesterId: effectiveRequester,
+        limit: '500',
+        ...filters,
+      }).toString();
+      const response = await this.request(`/users?${params}`, {
+        headers: effectiveRequester ? { 'X-User-Id': effectiveRequester } : {},
+      });
+      return response.data || [];
+    }
+
     async getUser(userId = this.currentUserId) {
       const response = await this.request(`/users/${encodeURIComponent(userId)}`);
       if (response.success && response.data && response.data.user) {

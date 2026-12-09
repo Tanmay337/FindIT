@@ -14,6 +14,8 @@ const {
   mapUser,
   hashPassword,
   computeInitials,
+  isListingModerator,
+  requireListingModerator,
   sendError,
 } = require('../../lib/api-utils');
 
@@ -44,6 +46,77 @@ module.exports = async function (req, res) {
 
       const search = params.get('search');
       const department = params.get('department');
+      const isModeratorView = params.get('moderator') === 'true';
+
+      if (isModeratorView) {
+        const moderator = await requireListingModerator(req, db);
+        if (!moderator) {
+          return res.status(403).json({
+            success: false,
+            error: 'Only the mod account can view the full users directory.',
+          });
+        }
+
+        const modConditions = [];
+        const modParams = [];
+        let modParamIndex = 1;
+
+        if (search) {
+          modConditions.push(
+            `(LOWER(u.name) LIKE $${modParamIndex} OR LOWER(u.student_id) LIKE $${modParamIndex} OR LOWER(COALESCE(u.email, '')) LIKE $${modParamIndex} OR LOWER(COALESCE(u.department, '')) LIKE $${modParamIndex})`
+          );
+          modParams.push(`%${search.toLowerCase()}%`);
+          modParamIndex++;
+        }
+        if (department) {
+          modConditions.push(`u.department = $${modParamIndex}`);
+          modParams.push(department);
+          modParamIndex++;
+        }
+
+        const { limit: modLimit, offset: modOffset } = parsePagination(params, 500, 500);
+        let modQuery = `
+          SELECT u.id, u.name, u.short_name, u.initials, u.student_id, u.department, u.email, u.created_at,
+                 COALESCE(i.reports_count, 0)::int AS reports_count,
+                 COALESCE(i.recovered_count, 0)::int AS recovered_count,
+                 COALESCE(c.claims_count, 0)::int AS claims_count
+          FROM users u
+          LEFT JOIN (
+            SELECT finder_id,
+                   COUNT(*)::int AS reports_count,
+                   COUNT(*) FILTER (WHERE status = 'recovered')::int AS recovered_count
+            FROM items
+            GROUP BY finder_id
+          ) i ON i.finder_id = u.id
+          LEFT JOIN (
+            SELECT claimant_id,
+                   COUNT(*)::int AS claims_count
+            FROM claims
+            GROUP BY claimant_id
+          ) c ON c.claimant_id = u.id
+        `;
+        if (modConditions.length > 0) {
+          modQuery += ' WHERE ' + modConditions.join(' AND ');
+        }
+        modQuery += ` ORDER BY u.created_at DESC, u.id ASC LIMIT $${modParamIndex}`;
+        modParams.push(modLimit);
+        modParamIndex++;
+        modQuery += ` OFFSET $${modParamIndex}`;
+        modParams.push(modOffset);
+
+        const modResult = await db.query(modQuery, modParams);
+        return res.status(200).json({
+          success: true,
+          data: modResult.rows.map((row) => ({
+            ...mapUser(row),
+            reportsCount: row.reports_count || 0,
+            recoveredCount: row.recovered_count || 0,
+            claimsCount: row.claims_count || 0,
+            isModerator: isListingModerator(row),
+          })),
+        });
+      }
+
       const { limit, offset } = parsePagination(params, 50, 500);
 
       let query =

@@ -26,7 +26,8 @@
     "my-reports": "My Reports",
     "my-claims": "My Claims",
     profile: "Profile & Account",
-    "traffic-dashboard": "Traffic Dashboard"
+    "traffic-dashboard": "Traffic Dashboard",
+    "mod-users": "Campus Users Directory"
   };
 
   /* ------------------------------------------------------------------------
@@ -268,7 +269,9 @@
     reportsTab: "all",
     claimsTab: "all",
     pendingPhotoDataUrl: "",
-    confirmCallback: null
+    confirmCallback: null,
+    modUsersDirectory: null,
+    modUsersLoadedOnce: false
   };
 
   function getApiClient() {
@@ -541,6 +544,8 @@
 
     saveAuthSession({ userId: user.id, user, token: token || "" });
     persistState();
+    ui.modUsersDirectory = null;
+    ui.modUsersLoadedOnce = false;
     showAppShell();
     ui.activeView = "home";
     ui.previousView = "home";
@@ -700,6 +705,8 @@
     }
     ui.selectedItemId = null;
     ui.selectedClaimId = null;
+    ui.modUsersDirectory = null;
+    ui.modUsersLoadedOnce = false;
     ui.activeView = "home";
     ui.previousView = "browse";
 
@@ -1068,10 +1075,18 @@
      Navigation Controller
      ------------------------------------------------------------------------ */
   function navigateTo(viewName, options = {}) {
+    if (viewName === "mod-users" && !canRemoveListings()) {
+      showToast("Only the mod account can view the Users Directory.", "warning");
+      if (ui.activeView !== "home") {
+        navigateTo("home");
+      }
+      return;
+    }
+
     const targetViewEl = document.getElementById(`view-${viewName}`);
     if (!targetViewEl) return;
 
-    const primaryViews = ["home", "browse", "report", "my-reports", "my-claims", "profile", "traffic-dashboard"];
+    const primaryViews = ["home", "browse", "report", "my-reports", "my-claims", "profile", "traffic-dashboard", "mod-users"];
     if (primaryViews.includes(ui.activeView) && ui.activeView !== viewName) {
       ui.previousView = ui.activeView;
     }
@@ -1168,6 +1183,9 @@
       case "traffic-dashboard":
         renderTrafficDashboard();
         break;
+      case "mod-users":
+        renderModUsersView();
+        break;
       default:
         renderHomeDashboard();
     }
@@ -1209,6 +1227,21 @@
     const claimsBadge = document.getElementById("nav-claims-count");
     claimsBadge.textContent = String(myClaimsCount);
     claimsBadge.hidden = myClaimsCount === 0;
+
+    // Moderator-only All Users navigation visibility
+    const modUsersNav = document.getElementById("nav-item-mod-users");
+    const modUsersCount = document.getElementById("nav-users-count");
+    const isMod = canRemoveListings(user);
+    if (modUsersNav) {
+      modUsersNav.hidden = !isMod;
+    }
+    if (modUsersCount) {
+      const directoryList =
+        Array.isArray(ui.modUsersDirectory) && ui.modUsersDirectory.length > 0
+          ? ui.modUsersDirectory
+          : getUsersList();
+      modUsersCount.textContent = String(directoryList.length);
+    }
 
     renderNotifications();
   }
@@ -2935,6 +2968,207 @@
   }
 
   /* ------------------------------------------------------------------------
+     VIEW 11: Moderator Users Directory
+     ------------------------------------------------------------------------ */
+  function buildLocalUsersDirectory() {
+    const users = getUsersList();
+    const reportsByUser = new Map();
+    const recoveredByUser = new Map();
+    const claimsByUser = new Map();
+
+    state.items.forEach((item) => {
+      if (!item || !item.finderId) return;
+      reportsByUser.set(item.finderId, (reportsByUser.get(item.finderId) || 0) + 1);
+      if (item.status === "recovered") {
+        recoveredByUser.set(item.finderId, (recoveredByUser.get(item.finderId) || 0) + 1);
+      }
+    });
+
+    state.claims.forEach((claim) => {
+      if (!claim || !claim.claimantId) return;
+      claimsByUser.set(claim.claimantId, (claimsByUser.get(claim.claimantId) || 0) + 1);
+    });
+
+    return users.map((entry) => ({
+      ...entry,
+      reportsCount:
+        typeof entry.reportsCount === "number"
+          ? entry.reportsCount
+          : reportsByUser.get(entry.id) || 0,
+      recoveredCount:
+        typeof entry.recoveredCount === "number"
+          ? entry.recoveredCount
+          : recoveredByUser.get(entry.id) || 0,
+      claimsCount:
+        typeof entry.claimsCount === "number"
+          ? entry.claimsCount
+          : claimsByUser.get(entry.id) || 0,
+      isModerator: Boolean(entry.isModerator || canRemoveListings(entry))
+    }));
+  }
+
+  function renderModUsersTable(directoryList) {
+    const searchInput = document.getElementById("mod-users-search");
+    const filterSelect = document.getElementById("mod-users-activity-filter");
+    const sortSelect = document.getElementById("mod-users-sort");
+    const tableBody = document.getElementById("mod-users-table-body");
+    const tableWrap = document.getElementById("mod-users-table-wrap");
+    const emptyState = document.getElementById("mod-users-empty");
+    const resultsCount = document.getElementById("mod-users-results-count");
+
+    const totalUsersEl = document.getElementById("mod-stat-total-users");
+    const contributorsEl = document.getElementById("mod-stat-contributors");
+    const claimantsEl = document.getElementById("mod-stat-claimants");
+    const navCountEl = document.getElementById("nav-users-count");
+
+    const reportersTotal = directoryList.filter((u) => (u.reportsCount || 0) > 0).length;
+    const claimantsTotal = directoryList.filter((u) => (u.claimsCount || 0) > 0).length;
+
+    if (totalUsersEl) totalUsersEl.textContent = formatNumber(directoryList.length);
+    if (contributorsEl) contributorsEl.textContent = formatNumber(reportersTotal);
+    if (claimantsEl) claimantsEl.textContent = formatNumber(claimantsTotal);
+    if (navCountEl) navCountEl.textContent = String(directoryList.length);
+
+    const searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : "";
+    const activityFilter = filterSelect ? filterSelect.value : "all";
+    const sortMode = sortSelect ? sortSelect.value : "newest";
+
+    let filtered = directoryList.filter((entry) => {
+      if (activityFilter === "reporters" && !(entry.reportsCount > 0)) return false;
+      if (activityFilter === "claimants" && !(entry.claimsCount > 0)) return false;
+      if (activityFilter === "with-email" && !String(entry.email || "").trim()) return false;
+
+      if (searchQuery) {
+        const haystack = [
+          entry.name,
+          entry.shortName,
+          entry.studentId,
+          entry.department,
+          entry.email,
+          entry.id
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(searchQuery)) return false;
+      }
+
+      return true;
+    });
+
+    filtered = [...filtered].sort((a, b) => {
+      if (sortMode === "oldest") {
+        return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+      }
+      if (sortMode === "name") {
+        return String(a.name || "").localeCompare(String(b.name || ""));
+      }
+      if (sortMode === "most-reports") {
+        return (b.reportsCount || 0) - (a.reportsCount || 0) ||
+          (b.claimsCount || 0) - (a.claimsCount || 0);
+      }
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+
+    if (resultsCount) {
+      resultsCount.textContent = `Showing ${filtered.length} of ${directoryList.length} ${
+        directoryList.length === 1 ? "account" : "accounts"
+      }`;
+    }
+
+    if (!tableBody) return;
+
+    if (filtered.length === 0) {
+      tableBody.innerHTML = "";
+      if (tableWrap) tableWrap.hidden = true;
+      if (emptyState) emptyState.hidden = false;
+      return;
+    }
+
+    if (tableWrap) tableWrap.hidden = false;
+    if (emptyState) emptyState.hidden = true;
+
+    tableBody.innerHTML = filtered
+      .map((entry) => {
+        const initials = escapeHtml(entry.initials || "ST");
+        const dept = entry.department ? escapeHtml(entry.department) : "—";
+        const email = entry.email ? escapeHtml(entry.email) : "—";
+        const joined = entry.createdAt ? escapeHtml(formatDisplayDate(String(entry.createdAt))) : "—";
+        const reportsLabel = `${entry.reportsCount || 0} ${entry.reportsCount === 1 ? "report" : "reports"}`;
+        const claimsLabel = `${entry.claimsCount || 0} ${entry.claimsCount === 1 ? "claim" : "claims"}`;
+
+        return `
+          <tr>
+            <td>
+              <div class="mod-user-cell">
+                <div class="mod-user-avatar" aria-hidden="true">${initials}</div>
+                <div class="mod-user-meta">
+                  <div class="mod-user-name-row">
+                    <strong>${escapeHtml(entry.name || "Unnamed Student")}</strong>
+                    ${entry.isModerator ? '<span class="mod-role-pill">Moderator</span>' : ""}
+                  </div>
+                  <span class="mod-user-id">${escapeHtml(entry.id || "")}</span>
+                </div>
+              </div>
+            </td>
+            <td><code>${escapeHtml(entry.studentId || "—")}</code></td>
+            <td>${dept}</td>
+            <td>${email}</td>
+            <td class="mod-activity-cell">${reportsLabel} &middot; ${claimsLabel}</td>
+            <td class="mod-date-cell">${joined}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  async function renderModUsersView(forceRefresh = false) {
+    const user = getCurrentUser();
+    if (!canRemoveListings(user)) {
+      navigateTo("home");
+      return;
+    }
+
+    const baseList =
+      Array.isArray(ui.modUsersDirectory) && !forceRefresh
+        ? ui.modUsersDirectory
+        : buildLocalUsersDirectory();
+    renderModUsersTable(baseList);
+
+    const api = getApiClient();
+    if (
+      backendConnected &&
+      api &&
+      api.getModeratorUsers &&
+      (forceRefresh || !ui.modUsersLoadedOnce)
+    ) {
+      const refreshBtn = document.getElementById("btn-refresh-users");
+      if (refreshBtn) refreshBtn.disabled = true;
+      try {
+        const remoteUsers = await api.getModeratorUsers(user.id);
+        if (Array.isArray(remoteUsers)) {
+          ui.modUsersDirectory = remoteUsers;
+          ui.modUsersLoadedOnce = true;
+          state.users = remoteUsers.map(({ reportsCount, recoveredCount, claimsCount, isModerator, ...cleanUser }) => cleanUser);
+          persistState();
+          if (ui.activeView === "mod-users") {
+            renderModUsersTable(ui.modUsersDirectory);
+          }
+          if (forceRefresh) {
+            showToast(`Loaded ${remoteUsers.length} registered accounts.`, "success");
+          }
+        }
+      } catch (err) {
+        if (forceRefresh) {
+          showToast(err.message || "Could not refresh users from server.", "error");
+        }
+      } finally {
+        if (refreshBtn) refreshBtn.disabled = false;
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------------
      Landing Page Helpers
      ------------------------------------------------------------------------ */
   function showLandingScreen() {
@@ -3409,6 +3643,39 @@
         closeConfirmModal();
       }
     });
+
+    // Moderator Users Directory controls
+    const modSearch = document.getElementById("mod-users-search");
+    const modActivity = document.getElementById("mod-users-activity-filter");
+    const modSort = document.getElementById("mod-users-sort");
+    const modRefresh = document.getElementById("btn-refresh-users");
+    const modClear = document.getElementById("btn-mod-users-clear");
+    if (modSearch) {
+      modSearch.addEventListener("input", () => {
+        renderModUsersTable(ui.modUsersDirectory || buildLocalUsersDirectory());
+      });
+    }
+    if (modActivity) {
+      modActivity.addEventListener("change", () => {
+        renderModUsersTable(ui.modUsersDirectory || buildLocalUsersDirectory());
+      });
+    }
+    if (modSort) {
+      modSort.addEventListener("change", () => {
+        renderModUsersTable(ui.modUsersDirectory || buildLocalUsersDirectory());
+      });
+    }
+    if (modRefresh) {
+      modRefresh.addEventListener("click", () => renderModUsersView(true));
+    }
+    if (modClear) {
+      modClear.addEventListener("click", () => {
+        if (modSearch) modSearch.value = "";
+        if (modActivity) modActivity.value = "all";
+        if (modSort) modSort.value = "newest";
+        renderModUsersTable(ui.modUsersDirectory || buildLocalUsersDirectory());
+      });
+    }
 
     // Escape key closes overlays/modals
     document.addEventListener("keydown", (event) => {
