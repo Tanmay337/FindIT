@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page Not Found — FindIt Campus Lost &amp; Found</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Grenze+Gotisch:wght@600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('findit_theme_v1');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="notfound-body">
+  <main class="auth-screen">
+    <div class="auth-card" style="text-align: center;">
+      <div class="auth-brand" style="justify-content: center;">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <path d="M11 8v6"></path>
+            <path d="M8 11h6"></path>
+          </svg>
+        </span>
+        <div style="text-align: left;">
+          <strong class="auth-brand-title">FindIt</strong>
+          <small class="auth-brand-sub">Campus Lost &amp; Found</small>
+        </div>
+      </div>
+
+      <h1 style="margin-bottom: 10px;">404 &mdash; Page Missing</h1>
+      <p class="auth-subtitle" style="margin-bottom: 22px;">
+        Even our campus noticeboard couldn&rsquo;t locate that URL. Head back to search active listings or sign in to your account.
+      </p>
+      <a href="/" class="btn btn-primary btn-block">Return to FindIt Home</a>
+    </div>
+  </main>
+</body>
+</html>

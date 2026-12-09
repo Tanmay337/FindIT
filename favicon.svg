@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="FindIt">
+  <rect width="64" height="64" rx="14" fill="#8b1e2b"/>
+  <rect x="4" y="4" width="56" height="56" rx="10" fill="none" stroke="#d4a359" stroke-width="2" stroke-opacity="0.72"/>
+  <circle cx="28" cy="28" r="13" fill="none" stroke="#fdfbf7" stroke-width="4.5" stroke-linecap="round"/>
+  <line x1="48" y1="48" x2="37.5" y2="37.5" stroke="#fdfbf7" stroke-width="5" stroke-linecap="round"/>
+  <path d="M28 22.5v11M22.5 28h11" stroke="#f6d8a2" stroke-width="3" stroke-linecap="round"/>
+</svg>

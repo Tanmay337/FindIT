@@ -11,7 +11,12 @@ const {
   getRouteId,
   parseBody,
   generateId,
-  mapItem,
+  mapItemForViewer,
+  getAuthenticatedUser,
+  requireAuthenticatedUser,
+  ensureExtendedSchema,
+  deriveLegacyHandoverCode,
+  isListingModerator,
   requireListingModerator,
   sendError,
 } = require('../../../lib/api-utils');
@@ -28,6 +33,8 @@ const ITEM_FIELD_MAP = {
   custodyStatus: 'custody_status',
   custody_status: 'custody_status',
   status: 'status',
+  listingType: 'listing_type',
+  listing_type: 'listing_type',
   finderId: 'finder_id',
   finder_id: 'finder_id',
   finderName: 'finder_name',
@@ -48,6 +55,7 @@ module.exports = async function (req, res) {
   if (handlePreflight(req, res)) return;
 
   try {
+    await ensureExtendedSchema(db);
     const itemId = getRouteId(req, 'items');
 
     if (!itemId) {
@@ -68,13 +76,33 @@ module.exports = async function (req, res) {
     const existingItem = existingResult.rows[0];
 
     if (req.method === 'GET') {
+      const viewer = await getAuthenticatedUser(req, db);
+      const approvedSet = new Set();
+      if (viewer) {
+        const appRes = await db.query(
+          "SELECT item_id FROM claims WHERE item_id = $1 AND claimant_id = $2 AND status = 'approved' LIMIT 1",
+          [itemId, viewer.id]
+        );
+        if (appRes.rows.length > 0) approvedSet.add(itemId);
+      }
       return res.status(200).json({
         success: true,
-        data: mapItem(existingItem),
+        data: mapItemForViewer(existingItem, viewer, approvedSet),
       });
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
+
+      const isMod = isListingModerator(authUser);
+      if (existingItem.finder_id !== authUser.id && !isMod) {
+        return res.status(403).json({
+          success: false,
+          error: 'Only the item finder or moderator can update this listing.',
+        });
+      }
+
       const updates = await parseBody(req);
 
       if (updates.status && !['active', 'recovered'].includes(updates.status)) {
@@ -85,7 +113,23 @@ module.exports = async function (req, res) {
       }
 
       const assignedColumns = new Map();
+      const editableKeys = new Set([
+        'title',
+        'category',
+        'description',
+        'zone',
+        'locationDetail',
+        'location_detail',
+        'custodyStatus',
+        'custody_status',
+        'status',
+        'handoverNote',
+        'handover_note',
+        'recoveredAt',
+        'recovered_at',
+      ]);
       for (const [key, val] of Object.entries(updates)) {
+        if (!editableKeys.has(key)) continue;
         const dbColumn = ITEM_FIELD_MAP[key];
         if (dbColumn && val !== undefined) {
           assignedColumns.set(dbColumn, val);
@@ -96,8 +140,48 @@ module.exports = async function (req, res) {
       const markingRecovered =
         assignedColumns.get('status') === 'recovered' && existingItem.status !== 'recovered';
 
-      if (markingRecovered && !assignedColumns.has('recovered_at')) {
-        assignedColumns.set('recovered_at', now);
+      let verifiedClaimRow = null;
+      if (markingRecovered) {
+        const approvedRes = await db.query(
+          "SELECT * FROM claims WHERE item_id = $1 AND status = 'approved' ORDER BY reviewed_at DESC NULLS LAST LIMIT 1",
+          [itemId]
+        );
+        if (approvedRes.rows.length > 0) {
+          verifiedClaimRow = approvedRes.rows[0];
+          let claimHandover = verifiedClaimRow.handover || {};
+          if (typeof claimHandover === 'string') {
+            try {
+              claimHandover = JSON.parse(claimHandover);
+            } catch {
+              claimHandover = {};
+            }
+          }
+          const expectedCode = String(
+            (claimHandover && claimHandover.verificationCode) ||
+              deriveLegacyHandoverCode(verifiedClaimRow.id)
+          ).trim();
+          const submittedCode = String(updates.handoverCode || '').trim();
+          if (!submittedCode || submittedCode !== expectedCode) {
+            return res.status(400).json({
+              success: false,
+              error:
+                'Handover verification code does not match. Ask the owner for the 6-digit code shown in their My Claims section.',
+            });
+          }
+          const updatedHandover = {
+            ...claimHandover,
+            verificationCode: expectedCode,
+            verifiedAt: now,
+          };
+          await db.query('UPDATE claims SET handover = $1 WHERE id = $2', [
+            JSON.stringify(updatedHandover),
+            verifiedClaimRow.id,
+          ]);
+        }
+
+        if (!assignedColumns.has('recovered_at')) {
+          assignedColumns.set('recovered_at', now);
+        }
       }
 
       if (assignedColumns.size === 0) {
@@ -119,21 +203,17 @@ module.exports = async function (req, res) {
       values.push(itemId);
       const updateQuery = `UPDATE items SET ${updateFields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
       const updateResult = await db.query(updateQuery, values);
-      const updated = mapItem(updateResult.rows[0]);
+      const updated = mapItemForViewer(updateResult.rows[0], authUser);
 
       if (markingRecovered) {
-        const approvedClaimRes = await db.query(
-          "SELECT id FROM claims WHERE item_id = $1 AND status = 'approved' ORDER BY reviewed_at DESC NULLS LAST LIMIT 1",
-          [itemId]
-        );
-        const approvedClaimId = approvedClaimRes.rows[0]?.id || null;
+        const approvedClaimId = verifiedClaimRow ? verifiedClaimRow.id : null;
 
         await db.query(
           'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
           [
             generateId('NTF'),
             'Item Recovered',
-            `"${updated.title}" (${updated.id}) has been recovered and closed. Dashboard stats updated.`,
+            `"${updated.title}" (${updated.id}) handover code verified — item marked as recovered.`,
             now,
             false,
             approvedClaimId ? 'handover' : 'browse',
@@ -150,8 +230,7 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'DELETE') {
-      const body = await parseBody(req);
-      const moderator = await requireListingModerator(req, db, body);
+      const moderator = await requireListingModerator(req, db);
 
       if (!moderator) {
         return res.status(403).json({

@@ -12,6 +12,10 @@ const {
   generateId,
   parsePagination,
   mapItem,
+  mapItemForViewer,
+  getAuthenticatedUser,
+  requireAuthenticatedUser,
+  ensureExtendedSchema,
   sendError,
 } = require('../../lib/api-utils');
 
@@ -30,9 +34,21 @@ module.exports = async function (req, res) {
   if (handlePreflight(req, res)) return;
 
   try {
+    await ensureExtendedSchema(db);
+
     if (req.method === 'GET') {
       const url = getRequestUrl(req);
       const params = url.searchParams;
+      const viewer = await getAuthenticatedUser(req, db);
+
+      let approvedClaimItemIds = new Set();
+      if (viewer) {
+        const approvedRes = await db.query(
+          "SELECT item_id FROM claims WHERE claimant_id = $1 AND status = 'approved'",
+          [viewer.id]
+        );
+        approvedClaimItemIds = new Set(approvedRes.rows.map((r) => r.item_id));
+      }
 
       const singleId = params.get('id');
       if (singleId) {
@@ -42,7 +58,7 @@ module.exports = async function (req, res) {
         }
         return res.status(200).json({
           success: true,
-          data: mapItem(singleResult.rows[0]),
+          data: mapItemForViewer(singleResult.rows[0], viewer, approvedClaimItemIds),
         });
       }
 
@@ -51,6 +67,7 @@ module.exports = async function (req, res) {
       const zone = params.get('zone');
       const custody = params.get('custody');
       const finderId = params.get('finderId');
+      const listingType = params.get('listingType');
       const search = params.get('search');
       const sortBy = SORT_COLUMNS[params.get('sortBy')] || 'reported_at';
       const sortOrder = String(params.get('sortOrder') || 'desc').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
@@ -85,6 +102,11 @@ module.exports = async function (req, res) {
         queryParams.push(finderId);
         paramIndex++;
       }
+      if (listingType && ['found', 'lost'].includes(listingType)) {
+        conditions.push(`COALESCE(listing_type, 'found') = $${paramIndex}`);
+        queryParams.push(listingType);
+        paramIndex++;
+      }
       if (search) {
         conditions.push(
           `(LOWER(id) LIKE $${paramIndex} OR LOWER(title) LIKE $${paramIndex} OR LOWER(description) LIKE $${paramIndex} OR LOWER(zone) LIKE $${paramIndex} OR LOWER(location_detail) LIKE $${paramIndex})`
@@ -104,7 +126,7 @@ module.exports = async function (req, res) {
 
       return res.status(200).json({
         success: true,
-        data: result.rows.map(mapItem),
+        data: result.rows.map((row) => mapItemForViewer(row, viewer, approvedClaimItemIds)),
         pagination: {
           total: countResult.rows[0].total,
           limit,
@@ -115,6 +137,9 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'POST') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
+
       const body = await parseBody(req);
 
       const {
@@ -125,13 +150,16 @@ module.exports = async function (req, res) {
         locationDetail,
         dateFound,
         custodyStatus = 'Held by Finder',
-        finderId,
-        finderName,
-        secretQuestion,
-        secretAnswer,
+        listingType = 'found',
+        secretQuestion = '',
+        secretAnswer = '',
         handoverNote,
         privatePhoto = '',
       } = body;
+
+      const normalizedListingType = listingType === 'lost' ? 'lost' : 'found';
+      const effectiveCustody =
+        normalizedListingType === 'lost' ? 'Lost Item Alert' : custodyStatus || 'Held by Finder';
 
       if (!title || String(title).trim().length < 3) {
         return res.status(400).json({
@@ -157,42 +185,34 @@ module.exports = async function (req, res) {
           error: 'Description must be at least 10 characters',
         });
       }
-      if (!finderId) {
-        return res.status(400).json({
-          success: false,
-          error: 'Finder ID is required',
-        });
-      }
-      if (!secretQuestion || String(secretQuestion).trim().length < 5) {
-        return res.status(400).json({
-          success: false,
-          error: 'Secret question must be at least 5 characters',
-        });
-      }
-      if (!secretAnswer || !String(secretAnswer).trim()) {
-        return res.status(400).json({
-          success: false,
-          error: 'Secret answer is required',
-        });
+      if (normalizedListingType === 'found') {
+        if (!secretQuestion || String(secretQuestion).trim().length < 5) {
+          return res.status(400).json({
+            success: false,
+            error: 'Secret question must be at least 5 characters',
+          });
+        }
+        if (!secretAnswer || !String(secretAnswer).trim()) {
+          return res.status(400).json({
+            success: false,
+            error: 'Secret answer is required',
+          });
+        }
       }
 
       const now = new Date().toISOString();
       const id = generateId('ITM');
       const normalizedDateFound = dateFound || now.slice(0, 10);
-
-      let actualFinderName = finderName;
-      if (!actualFinderName) {
-        const userResult = await db.query('SELECT name FROM users WHERE id = $1', [finderId]);
-        actualFinderName = userResult.rows[0]?.name || 'Unknown';
-      }
+      const finderId = authUser.id;
+      const actualFinderName = authUser.name || 'Student';
 
       const insertQuery = `
         INSERT INTO items (
           id, title, category, description, zone, location_detail, date_found,
-          reported_at, custody_status, status, finder_id, finder_name, secret_question,
+          reported_at, custody_status, status, listing_type, finder_id, finder_name, secret_question,
           secret_answer, handover_note, private_photo, recovered_at
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
         RETURNING *
       `;
 
@@ -205,12 +225,13 @@ module.exports = async function (req, res) {
         locationDetail || '',
         normalizedDateFound,
         now,
-        custodyStatus,
+        effectiveCustody,
         'active',
+        normalizedListingType,
         finderId,
         actualFinderName,
-        String(secretQuestion).trim(),
-        String(secretAnswer).trim(),
+        String(secretQuestion || '').trim(),
+        String(secretAnswer || '').trim(),
         handoverNote || '',
         privatePhoto || '',
         null,
@@ -219,19 +240,77 @@ module.exports = async function (req, res) {
       const result = await db.query(insertQuery, values);
       const created = mapItem(result.rows[0]);
 
-      await db.query(
-        'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-        [
-          generateId('NTF'),
-          'Report Submitted',
-          `Found item "${created.title}" (${created.id}) is now live on the campus noticeboard.`,
-          now,
-          false,
-          'my-reports',
-          created.id,
-          finderId,
-        ]
-      );
+      const notifQueries = [
+        db.query(
+          'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+          [
+            generateId('NTF'),
+            normalizedListingType === 'lost' ? 'Lost Alert Posted' : 'Report Submitted',
+            normalizedListingType === 'lost'
+              ? `Lost item alert "${created.title}" (${created.id}) is now active on the campus noticeboard.`
+              : `Found item "${created.title}" (${created.id}) is now live on the campus noticeboard.`,
+            now,
+            false,
+            'my-reports',
+            created.id,
+            finderId,
+          ]
+        ),
+      ];
+
+      if (normalizedListingType === 'found') {
+        const lostMatches = await db.query(
+          `SELECT id, finder_id, title FROM items
+           WHERE status = 'active' AND listing_type = 'lost'
+             AND LOWER(category) = LOWER($1) AND LOWER(zone) = LOWER($2)
+             AND finder_id <> $3`,
+          [created.category, created.zone, finderId]
+        );
+        for (const lostItem of lostMatches.rows) {
+          notifQueries.push(
+            db.query(
+              'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+              [
+                generateId('NTF'),
+                'Potential Match Found',
+                `A newly found "${created.title}" (${created.id}) in ${created.zone} matches your lost alert "${lostItem.title}".`,
+                now,
+                false,
+                'item-detail',
+                created.id,
+                lostItem.finder_id,
+              ]
+            )
+          );
+        }
+      } else {
+        const foundMatches = await db.query(
+          `SELECT id FROM items
+           WHERE status = 'active' AND COALESCE(listing_type, 'found') = 'found'
+             AND LOWER(category) = LOWER($1) AND LOWER(zone) = LOWER($2)`,
+          [created.category, created.zone]
+        );
+        if (foundMatches.rows.length > 0) {
+          const matchCount = foundMatches.rows.length;
+          notifQueries.push(
+            db.query(
+              'INSERT INTO notifications (id, type, message, timestamp, read, target_view, target_id, audience_user_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+              [
+                generateId('NTF'),
+                'Existing Found Items Match',
+                `${matchCount} active found ${created.category} listing(s) already match ${created.zone}. Check Browse Items!`,
+                now,
+                false,
+                'browse',
+                created.id,
+                finderId,
+              ]
+            )
+          );
+        }
+      }
+
+      await Promise.all(notifQueries);
 
       return res.status(201).json({
         success: true,

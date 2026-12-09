@@ -216,7 +216,8 @@
             pickupLocation: "Science Block Guard Booth",
             date: "2026-11-20",
             time: "4:00 PM",
-            instructions: "Meet at Science Block Guard Booth and mention Desk Slip #14 with your student ID."
+            instructions: "Meet at Science Block Guard Booth and mention Desk Slip #14 with your student ID.",
+            verificationCode: "482915"
           }
         }
       ],
@@ -271,7 +272,10 @@
     pendingPhotoDataUrl: "",
     confirmCallback: null,
     modUsersDirectory: null,
-    modUsersLoadedOnce: false
+    modUsersLoadedOnce: false,
+    reportListingType: "found",
+    editingItemId: null,
+    modResetUserId: null
   };
 
   function getApiClient() {
@@ -578,6 +582,9 @@
     if (api && api.setCurrentUser) {
       api.setCurrentUser(user.id);
     }
+    if (api && api.setAuthToken) {
+      api.setAuthToken(token || "");
+    }
 
     saveAuthSession({ userId: user.id, user, token: token || "" });
     persistState();
@@ -747,6 +754,9 @@
         if (api && api.logout) {
           api.logout();
         }
+        if (api && api.setAuthToken) {
+          api.setAuthToken("");
+        }
         ui.selectedItemId = null;
         ui.selectedClaimId = null;
         ui.modUsersDirectory = null;
@@ -781,6 +791,58 @@
     }
   }
 
+  function generateOfflineHandoverCode() {
+    return String(Math.floor(100000 + Math.random() * 900000));
+  }
+
+  function getClaimHandoverCode(claim) {
+    if (!claim || !claim.handover || typeof claim.handover !== "object") return "";
+    return String(claim.handover.verificationCode || "").trim();
+  }
+
+  async function copyTextToClipboard(text, successMsg = "Copied to clipboard.") {
+    const value = String(text || "");
+    if (!value) return;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        document.body.removeChild(area);
+      }
+      showToast(successMsg, "success");
+    } catch {
+      showToast("Could not copy automatically. Please copy manually.", "warning");
+    }
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const escapeCell = (val) => {
+      const str = String(val === null || val === undefined ? "" : val);
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+    const lines = [
+      headers.map(escapeCell).join(","),
+      ...rows.map((row) => row.map(escapeCell).join(","))
+    ];
+    const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   async function hydrateFromBackend() {
     const isHttp =
       window.location &&
@@ -790,10 +852,17 @@
       return false;
     }
 
+    const session = loadAuthSession();
+    if (!session || !session.token || !String(session.token).includes(".")) {
+      clearAuthSession();
+      showAuthScreen("signin");
+      showToast("Security upgrade: please sign in again to refresh your session.", "info");
+      return false;
+    }
+
     try {
-      const remoteState = await window.loadStateFromBackend(state.currentUserId);
+      const remoteState = await window.loadStateFromBackend(state.currentUserId, session.token);
       if (remoteState) {
-        const session = loadAuthSession();
         const remoteUsers =
           Array.isArray(remoteState.users) && remoteState.users.length > 0
             ? remoteState.users
@@ -816,6 +885,12 @@
         return true;
       }
     } catch (err) {
+      if (err && err.status === 401) {
+        clearAuthSession();
+        showAuthScreen("signin");
+        showToast("Your session expired. Please sign in again.", "warning");
+        return false;
+      }
       console.warn("Backend unavailable, continuing with localStorage cache:", err);
     }
 
@@ -1121,6 +1196,29 @@
   /* ------------------------------------------------------------------------
      Navigation Controller
      ------------------------------------------------------------------------ */
+  function buildHashForView(viewName) {
+    if (viewName === "item-detail" && ui.selectedItemId) {
+      return `#item-detail/${encodeURIComponent(ui.selectedItemId)}`;
+    }
+    if ((viewName === "review-claim" || viewName === "handover") && ui.selectedClaimId) {
+      return `#${viewName}/${encodeURIComponent(ui.selectedClaimId)}`;
+    }
+    return `#${viewName}`;
+  }
+
+  function parseHashTarget(rawHash) {
+    const clean = String(rawHash || "").replace(/^#/, "").trim();
+    if (!clean) return null;
+    const slashIdx = clean.indexOf("/");
+    if (slashIdx === -1) {
+      return { viewName: clean, targetId: null };
+    }
+    return {
+      viewName: clean.slice(0, slashIdx),
+      targetId: decodeURIComponent(clean.slice(slashIdx + 1)) || null
+    };
+  }
+
   function navigateTo(viewName, options = {}) {
     if (viewName === "mod-users" && !canRemoveListings()) {
       showToast("Only the mod account can view the Users Directory.", "warning");
@@ -1183,7 +1281,7 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     if (!options.fromHash && window.history && typeof window.history.pushState === "function") {
-      const targetHash = `#${viewName}`;
+      const targetHash = buildHashForView(viewName);
       if (window.location.hash !== targetHash) {
         window.history.pushState({ view: viewName }, "", targetHash);
       }
@@ -1337,11 +1435,13 @@
      ------------------------------------------------------------------------ */
   function buildItemCardHtml(item) {
     const isRecovered = item.status === "recovered";
-    const custodyClass = getCustodyBadgeClass(item.custodyStatus);
-    const custodyLabel = getCustodyShortLabel(item.custodyStatus);
+    const isLostAlert = item.listingType === "lost";
+    const custodyClass = isLostAlert ? "badge-lost-alert" : getCustodyBadgeClass(item.custodyStatus);
+    const custodyLabel = isLostAlert ? "Lost Item Alert" : getCustodyShortLabel(item.custodyStatus);
     const locationLine = item.locationDetail
       ? `${item.zone} — ${item.locationDetail}`
       : item.zone;
+    const dateVerb = isLostAlert ? "Lost" : "Found";
 
     return `
       <article class="item-card ${isRecovered ? "is-recovered" : ""}">
@@ -1381,7 +1481,7 @@
               <line x1="8" y1="2" x2="8" y2="6"></line>
               <line x1="3" y1="10" x2="21" y2="10"></line>
             </svg>
-            <span>Found ${escapeHtml(formatDisplayDate(item.dateFound))}</span>
+            <span>${dateVerb} ${escapeHtml(formatDisplayDate(item.dateFound))}</span>
           </div>
         </div>
 
@@ -1484,18 +1584,20 @@
     });
   }
 
-  function renderBrowseItems() {
-    updateZoneFilters();
-    
+  function getFilteredBrowseItems() {
     const query = document.getElementById("browse-search").value.trim().toLowerCase();
     const category = document.getElementById("browse-category").value;
     const zone = document.getElementById("browse-zone").value;
     const custody = document.getElementById("browse-custody").value;
+    const typeEl = document.getElementById("browse-type");
+    const postType = typeEl ? typeEl.value : "";
     const status = document.getElementById("browse-status").value;
 
-    const filtered = state.items
+    return state.items
       .filter((item) => {
+        const itemType = item.listingType === "lost" ? "lost" : "found";
         if (status !== "all" && item.status !== status) return false;
+        if (postType && itemType !== postType) return false;
         if (category && item.category !== category) return false;
         if (zone && item.zone !== zone) return false;
         if (custody && item.custodyStatus !== custody) return false;
@@ -1517,6 +1619,12 @@
         return true;
       })
       .sort((a, b) => new Date(b.reportedAt) - new Date(a.reportedAt));
+  }
+
+  function renderBrowseItems() {
+    updateZoneFilters();
+
+    const filtered = getFilteredBrowseItems();
 
     const countEl = document.getElementById("browse-results-count");
     countEl.textContent = `Showing ${filtered.length} ${filtered.length === 1 ? "item" : "items"}`;
@@ -1539,8 +1647,49 @@
     document.getElementById("browse-category").value = "";
     document.getElementById("browse-zone").value = "";
     document.getElementById("browse-custody").value = "";
+    const typeEl = document.getElementById("browse-type");
+    if (typeEl) typeEl.value = "";
     document.getElementById("browse-status").value = "active";
     renderBrowseItems();
+  }
+
+  function exportItemsCsv() {
+    const items = getFilteredBrowseItems();
+    if (!items.length) {
+      showToast("No listings match the current filters to export.", "info");
+      return;
+    }
+
+    const headers = [
+      "ID",
+      "Type",
+      "Title",
+      "Category",
+      "Status",
+      "Custody",
+      "Campus Zone",
+      "Location Detail",
+      "Description",
+      "Reported Date",
+      "Finder Name"
+    ];
+
+    const rows = items.map((item) => [
+      item.id || "",
+      item.listingType === "lost" ? "Lost Alert" : "Found Item",
+      item.title || "",
+      item.category || "",
+      item.status || "",
+      item.custodyStatus || "",
+      item.zone || "",
+      item.locationDetail || "",
+      item.description || "",
+      formatDisplayDate(item.reportedAt),
+      item.finderName || ""
+    ]);
+
+    downloadCsv(`findit-listings-${getTodayIsoDate()}.csv`, headers, rows);
+    showToast(`Exported ${items.length} ${items.length === 1 ? "listing" : "listings"} to CSV.`, "success");
   }
 
   /* ------------------------------------------------------------------------
@@ -1594,6 +1743,43 @@
     });
   }
 
+  function setReportListingType(listingType = "found") {
+    const mode = listingType === "lost" ? "lost" : "found";
+    ui.reportListingType = mode;
+
+    document.querySelectorAll("[data-report-type]").forEach((btn) => {
+      const active = btn.dataset.reportType === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    const isLost = mode === "lost";
+    const headingEl = document.getElementById("report-heading");
+    const dateLabelEl = document.getElementById("report-date-label");
+    const titleLabelEl = document.getElementById("report-title-label");
+    const hintEl = document.getElementById("report-section1-hint");
+    const custodySec = document.getElementById("report-custody-section");
+    const verifySec = document.getElementById("report-verification-section");
+    const submitBtn = document.getElementById("btn-report-submit");
+
+    if (headingEl) headingEl.textContent = isLost ? "Post Lost Item Alert" : "Report Found Item";
+    if (dateLabelEl) dateLabelEl.textContent = isLost ? "Date Lost" : "Date Found";
+    if (titleLabelEl) {
+      titleLabelEl.innerHTML = isLost
+        ? 'Missing Item Title <span class="required-mark" aria-hidden="true">*</span>'
+        : 'Vague Public Title <span class="label-hint">(Hide brand/marks)</span>';
+    }
+    if (hintEl) {
+      hintEl.textContent = isLost
+        ? "Let students and guard booths know what you lost so finders can spot matches immediately."
+        : "Visible on the campus noticeboard. Hide brand names, serial numbers, or personal marks so only the real owner can identify the item.";
+    }
+    if (custodySec) custodySec.hidden = isLost;
+    if (verifySec) verifySec.hidden = isLost;
+    if (submitBtn) submitBtn.textContent = isLost ? "Post Lost Item Alert" : "Submit Found Item";
+    clearReportFormErrors();
+  }
+
   function resetReportForm() {
     const form = document.getElementById("report-form");
     form.reset();
@@ -1602,6 +1788,7 @@
     document.getElementById("report-date").value = getTodayIsoDate();
     const customZoneGroup = document.getElementById("report-custom-zone-group");
     if (customZoneGroup) customZoneGroup.hidden = true;
+    setReportListingType("found");
   }
 
   function clearPendingPhoto() {
@@ -1723,27 +1910,32 @@
       setFieldError("report-date", "err-report-date", "Date found cannot be in the future.");
       firstInvalidId = firstInvalidId || "report-date";
     }
-    if (!custodyStatus) {
-      setFieldError(null, "err-report-custody", "Select the item's current custody status.");
-    }
-    if (secretQuestion.length < 5) {
-      setFieldError(
-        "report-secret-question",
-        "err-report-question",
-        "Enter a verification question only the real owner can answer."
-      );
-      firstInvalidId = firstInvalidId || "report-secret-question";
-    }
-    if (secretAnswer.length < 1) {
-      setFieldError(
-        "report-secret-answer",
-        "err-report-answer",
-        "Enter the private expected answer for your review."
-      );
-      firstInvalidId = firstInvalidId || "report-secret-answer";
+    const listingType = ui.reportListingType === "lost" ? "lost" : "found";
+    const isLostAlert = listingType === "lost";
+
+    if (!isLostAlert) {
+      if (!custodyStatus) {
+        setFieldError(null, "err-report-custody", "Select the item's current custody status.");
+      }
+      if (secretQuestion.length < 5) {
+        setFieldError(
+          "report-secret-question",
+          "err-report-question",
+          "Enter a verification question only the real owner can answer."
+        );
+        firstInvalidId = firstInvalidId || "report-secret-question";
+      }
+      if (secretAnswer.length < 1) {
+        setFieldError(
+          "report-secret-answer",
+          "err-report-answer",
+          "Enter the private expected answer for your review."
+        );
+        firstInvalidId = firstInvalidId || "report-secret-answer";
+      }
     }
 
-    if (firstInvalidId || !custodyStatus) {
+    if (firstInvalidId || (!isLostAlert && !custodyStatus)) {
       if (firstInvalidId) {
         document.getElementById(firstInvalidId).focus();
       }
@@ -1752,16 +1944,20 @@
     }
 
     const user = getCurrentUser();
-    const effectiveHandoverNote =
-      handoverNote ||
-      (custodyStatus === "At Specific Guard Booth"
-        ? `Collect at ${locationDetail || `${zone} Guard Booth`} with campus ID.`
-        : `Private meetup arranged in ${zone}.`);
+    const effectiveCustody = isLostAlert ? "Lost Item Alert" : custodyStatus;
+    const effectiveHandoverNote = isLostAlert
+      ? ""
+      : handoverNote ||
+        (custodyStatus === "At Specific Guard Booth"
+          ? `Collect at ${locationDetail || `${zone} Guard Booth`} with campus ID.`
+          : `Private meetup arranged in ${zone}.`);
 
     openConfirmModal({
-      title: "Publish Found Item Report?",
-      message: `Are you sure you want to publish "${title}" (${custodyStatus}) to the campus board? Your secret verification answer stays hidden.`,
-      confirmLabel: "Publish Report",
+      title: isLostAlert ? "Post Lost Item Alert?" : "Publish Found Item Report?",
+      message: isLostAlert
+        ? `Are you sure you want to publish a Lost Item Alert for "${title}" in ${zone}?`
+        : `Are you sure you want to publish "${title}" (${custodyStatus}) to the campus board? Your secret verification answer stays hidden.`,
+      confirmLabel: isLostAlert ? "Post Alert" : "Publish Report",
       danger: false,
       onConfirm: async () => {
         const api = getApiClient();
@@ -1778,13 +1974,14 @@
               zone,
               locationDetail,
               dateFound,
-              custodyStatus,
+              custodyStatus: effectiveCustody,
+              listingType,
               finderId: user.id,
               finderName: user.name,
-              secretQuestion,
-              secretAnswer,
+              secretQuestion: isLostAlert ? "" : secretQuestion,
+              secretAnswer: isLostAlert ? "" : secretAnswer,
               handoverNote: effectiveHandoverNote,
-              privatePhoto: ui.pendingPhotoDataUrl
+              privatePhoto: isLostAlert ? "" : ui.pendingPhotoDataUrl
             });
             const createdItem = res && res.data ? res.data : null;
             if (createdItem) {
@@ -1794,7 +1991,7 @@
             await refreshNotificationsFromBackend();
             resetReportForm();
             showToast(
-              `Report ${createdItem ? createdItem.id : ""} submitted to database! It is now visible in Browse Items and My Reports.`,
+              `${isLostAlert ? "Lost Alert" : "Report"} ${createdItem ? createdItem.id : ""} submitted!`,
               "success"
             );
             navigateTo("my-reports");
@@ -1815,14 +2012,15 @@
           locationDetail,
           dateFound,
           reportedAt: new Date().toISOString(),
-          custodyStatus,
+          custodyStatus: effectiveCustody,
           status: "active",
+          listingType,
           finderId: user.id,
           finderName: user.name,
-          secretQuestion,
-          secretAnswer,
+          secretQuestion: isLostAlert ? "" : secretQuestion,
+          secretAnswer: isLostAlert ? "" : secretAnswer,
           handoverNote: effectiveHandoverNote,
-          privatePhoto: ui.pendingPhotoDataUrl,
+          privatePhoto: isLostAlert ? "" : ui.pendingPhotoDataUrl,
           recoveredAt: null
         };
 
@@ -1834,15 +2032,41 @@
         }
 
         addNotification({
-          type: "Report Submitted",
-          message: `Found item "${newItem.title}" (${newItem.id}) is now live on the campus noticeboard.`,
+          type: isLostAlert ? "Lost Alert Posted" : "Report Submitted",
+          message: isLostAlert
+            ? `Lost item alert "${newItem.title}" (${newItem.id}) is now active on the campus noticeboard.`
+            : `Found item "${newItem.title}" (${newItem.id}) is now live on the campus noticeboard.`,
           targetView: "my-reports",
           targetId: newItem.id,
           audienceUserId: user.id
         });
 
+        if (!isLostAlert) {
+          state.items
+            .filter(
+              (other) =>
+                other.status === "active" &&
+                other.listingType === "lost" &&
+                other.finderId !== user.id &&
+                String(other.category || "").toLowerCase() === String(category).toLowerCase() &&
+                String(other.zone || "").toLowerCase() === String(zone).toLowerCase()
+            )
+            .forEach((lostMatch) => {
+              addNotification({
+                type: "Potential Match Found",
+                message: `A newly found "${newItem.title}" (${newItem.id}) in ${zone} matches your lost alert "${lostMatch.title}".`,
+                targetView: "item-detail",
+                targetId: newItem.id,
+                audienceUserId: lostMatch.finderId
+              });
+            });
+        }
+
         resetReportForm();
-        showToast(`Report ${newItem.id} submitted! It is now visible in Browse Items and My Reports.`, "success");
+        showToast(
+          `${isLostAlert ? "Lost Alert" : "Report"} ${newItem.id} submitted!`,
+          "success"
+        );
         navigateTo("my-reports");
       }
     });
@@ -1877,6 +2101,18 @@
     };
     backBtn.textContent = backLabels[ui.previousView] || "← Back to Browse Items";
 
+    const copyLinkBtn = document.getElementById("btn-detail-copy-link");
+    if (copyLinkBtn) {
+      copyLinkBtn.dataset.itemId = item.id;
+    }
+
+    const editBtn = document.getElementById("btn-detail-edit-item");
+    if (editBtn) {
+      const canEdit = !isRecovered && (isFinder || canRemoveListings(user));
+      editBtn.hidden = !canEdit;
+      editBtn.dataset.itemId = item.id;
+    }
+
     const deleteBtn = document.getElementById("btn-detail-delete");
     if (deleteBtn) {
       const canDelete = canRemoveListings(user);
@@ -1884,22 +2120,30 @@
       deleteBtn.dataset.itemId = item.id;
     }
 
+    const isLostAlert = item.listingType === "lost";
+
     // Public item details (NEVER display secretAnswer or privatePhoto here)
     document.getElementById("detail-title").textContent = item.title;
     const statusBadge = document.getElementById("detail-status-badge");
-    statusBadge.textContent = isRecovered ? "Recovered" : "Active";
-    statusBadge.className = `badge ${isRecovered ? "badge-status-recovered" : "badge-status-active"}`;
+    statusBadge.textContent = isRecovered ? "Recovered" : isLostAlert ? "Lost Alert" : "Active";
+    statusBadge.className = `badge ${
+      isRecovered ? "badge-status-recovered" : isLostAlert ? "badge-lost-alert" : "badge-status-active"
+    }`;
 
     document.getElementById("detail-meta-line").textContent =
       `${item.id} · ${item.category} · Reported ${formatDisplayDate(item.reportedAt)}`;
 
-    document.getElementById("detail-photo-indicator").textContent = item.privatePhoto
-      ? "A private photo is attached and remains locked until the finder approves your claim."
-      : "No public photo is displayed. Identifying marks stay hidden behind verification.";
+    document.getElementById("detail-photo-indicator").textContent = isLostAlert
+      ? "Lost item alert posted by the owner looking for their belonging."
+      : item.privatePhoto
+        ? "A private photo is attached and remains locked until the finder approves your claim."
+        : "No public photo is displayed. Identifying marks stay hidden behind verification.";
 
     const custodyBadge = document.getElementById("detail-custody-badge");
-    custodyBadge.textContent = item.custodyStatus;
-    custodyBadge.className = `badge ${getCustodyBadgeClass(item.custodyStatus)}`;
+    custodyBadge.textContent = isLostAlert ? "Lost Item Alert" : item.custodyStatus;
+    custodyBadge.className = `badge ${
+      isLostAlert ? "badge-lost-alert" : getCustodyBadgeClass(item.custodyStatus)
+    }`;
 
     document.getElementById("detail-zone").textContent = item.locationDetail
       ? `${item.zone} (${item.locationDetail})`
@@ -1915,22 +2159,32 @@
     const calloutTitle = document.getElementById("detail-callout-title");
     const calloutText = document.getElementById("detail-callout-text");
     const calloutActions = document.getElementById("detail-callout-actions");
+    const ownerCodeBox = document.getElementById("detail-owner-handover-box");
+    const finderVerifyForm = document.getElementById("detail-finder-handover-form");
+    const finderCodeInput = document.getElementById("detail-handover-code-input");
 
     claimForm.reset();
     setFieldError("claim-answer-input", "err-claim-answer", "");
+    setFieldError("detail-handover-code-input", "err-detail-handover-code", "");
     claimForm.hidden = true;
     claimIntro.hidden = true;
     statusBox.hidden = true;
     statusBox.className = "status-callout";
     calloutActions.innerHTML = "";
+    if (ownerCodeBox) ownerCodeBox.hidden = true;
+    if (finderVerifyForm) {
+      finderVerifyForm.hidden = true;
+      finderVerifyForm.dataset.itemId = item.id;
+      if (finderCodeInput) finderCodeInput.value = "";
+    }
 
-    document.getElementById("verify-question-text").textContent = item.secretQuestion;
+    document.getElementById("verify-question-text").textContent = item.secretQuestion || "";
 
     // Determine right-column state
     if (isRecovered) {
       statusBox.hidden = false;
       statusBox.classList.add("is-success");
-      calloutTitle.textContent = "Item Already Recovered";
+      calloutTitle.textContent = isLostAlert ? "Lost Item Found & Closed" : "Item Already Recovered";
       calloutText.textContent = `This item was safely returned and closed on ${formatDisplayDate(
         item.recoveredAt || item.reportedAt
       )}.`;
@@ -1939,13 +2193,27 @@
       return;
     }
 
+    if (isLostAlert) {
+      statusBox.hidden = false;
+      statusBox.classList.add("is-warning");
+      calloutTitle.textContent = isFinder ? "Your Lost Item Alert Is Live" : "Owner Is Looking for This Item";
+      calloutText.textContent = isFinder
+        ? "Students will be alerted when matching found items are posted in this category and zone."
+        : `If you found something matching "${item.title}" in ${item.zone}, report it under Found Items so the owner is matched privately.`;
+      calloutActions.innerHTML = isFinder
+        ? `<button type="button" class="btn btn-primary btn-sm" data-action="resolve-lost" data-item-id="${escapeHtml(item.id)}">Mark as Found / Resolved</button>`
+        : '<button type="button" class="btn btn-primary btn-sm" data-nav="report">Report Found Item</button>';
+      return;
+    }
+
     if (isFinder) {
       statusBox.hidden = false;
       statusBox.classList.add("is-info");
       calloutTitle.textContent = "You Reported This Item";
       const pendingCount = itemClaims.filter((c) => c.status === "pending").length;
-      calloutText.textContent =
-        pendingCount > 0
+      calloutText.textContent = approvedClaim
+        ? `Claim ${approvedClaim.id} by ${approvedClaim.claimantName} is approved. Enter the owner's 6-digit handover code below when returning the item.`
+        : pendingCount > 0
           ? `There ${pendingCount === 1 ? "is 1 pending claim" : `are ${pendingCount} pending claims`} waiting for your review.`
           : "You cannot claim your own found-item report. Manage or review claims for this item in My Reports.";
 
@@ -1960,6 +2228,10 @@
         buttons.push(
           `<button type="button" class="btn btn-success btn-sm" data-action="open-handover" data-claim-id="${escapeHtml(approvedClaim.id)}">Open Verified Handover</button>`
         );
+        if (finderVerifyForm) {
+          finderVerifyForm.hidden = false;
+          finderVerifyForm.dataset.itemId = item.id;
+        }
       }
       buttons.push('<button type="button" class="btn btn-secondary btn-sm" data-nav="my-reports">Go to My Reports</button>');
       calloutActions.innerHTML = buttons.join("");
@@ -1971,11 +2243,23 @@
       statusBox.classList.add("is-success");
       calloutTitle.textContent = "Your Claim Is Approved";
       calloutText.textContent =
-        "The finder verified your ownership answer. Open Verified Handover to view private pickup details and mark the item recovered.";
+        "The finder verified your ownership. Share the 6-digit handover code below with the finder when collecting your item.";
       calloutActions.innerHTML = `
         <button type="button" class="btn btn-success btn-sm" data-action="open-handover" data-claim-id="${escapeHtml(latestUserClaim.id)}">View Handover Details</button>
         <button type="button" class="btn btn-secondary btn-sm" data-nav="my-claims">Go to My Claims</button>
       `;
+
+      const code = getClaimHandoverCode(latestUserClaim);
+      if (ownerCodeBox && code) {
+        ownerCodeBox.hidden = false;
+        document.getElementById("detail-owner-handover-code").textContent = code;
+        document.getElementById("btn-detail-copy-code").dataset.copyText = code;
+        const h = latestUserClaim.handover;
+        const pickupText = h
+          ? `Pickup: ${h.pickupLocation} · ${formatDisplayDate(h.date)} at ${h.time}`
+          : "Open Handover Details for pickup location and time.";
+        document.getElementById("detail-owner-pickup-summary").textContent = pickupText;
+      }
       return;
     }
 
@@ -2432,14 +2716,17 @@
 
         claim.status = "approved";
         claim.reviewedAt = new Date().toISOString();
-        claim.handover = handoverPayload;
+        claim.handover = {
+          ...handoverPayload,
+          verificationCode: generateOfflineHandoverCode()
+        };
 
         persistState();
 
         // Notify claimant
         addNotification({
           type: "Claim Approved",
-          message: `Your claim ${claim.id} for "${item.title}" was approved! View private handover details.`,
+          message: `Your claim ${claim.id} for "${item.title}" was approved! Check My Claims or the item page for pickup details and your 6-digit handover code.`,
           targetView: "handover",
           targetId: claim.id,
           audienceUserId: claim.claimantId
@@ -2448,7 +2735,7 @@
         // Notify finder confirmation
         addNotification({
           type: "Claim Approved",
-          message: `You approved claim ${claim.id} by ${claim.claimantName} for "${item.title}".`,
+          message: `You approved claim ${claim.id} by ${claim.claimantName} for "${item.title}". Ask for their 6-digit handover code when returning the item.`,
           targetView: "handover",
           targetId: claim.id,
           audienceUserId: user.id
@@ -2550,6 +2837,8 @@
       ui.previousView === "my-reports" ? "← Back to My Reports" : "← Back to My Claims";
 
     const isRecovered = item.status === "recovered";
+    const isFinder = user.id === item.finderId;
+    const isClaimant = user.id === claim.claimantId;
     const banner = document.getElementById("handover-status-banner");
     banner.className = `handover-status-banner ${isRecovered ? "is-recovered" : "is-approved"}`;
 
@@ -2579,28 +2868,77 @@
       photoSection.hidden = true;
     }
 
-    const recoverBtn = document.getElementById("btn-mark-recovered");
+    const ownerCodeSection = document.getElementById("handover-owner-code-box");
+    const ownerCodeEl = document.getElementById("handover-owner-code");
+    const ownerCopyBtn = document.getElementById("btn-handover-copy-code");
+    const finderVerifyForm = document.getElementById("handover-finder-verify-form");
+    const handoverCodeInput = document.getElementById("handover-code-input");
     const recoveredBanner = document.getElementById("handover-recovered-banner");
     const recoveredDateEl = document.getElementById("handover-recovered-date");
 
-    recoverBtn.hidden = isRecovered;
+    setFieldError("handover-code-input", "err-handover-code", "");
+    if (handoverCodeInput) handoverCodeInput.value = "";
+
+    const verificationCode = getClaimHandoverCode(claim);
+    if (ownerCodeSection) {
+      ownerCodeSection.hidden = !(!isRecovered && isClaimant && verificationCode);
+      if (ownerCodeEl && verificationCode) ownerCodeEl.textContent = verificationCode;
+      if (ownerCopyBtn && verificationCode) ownerCopyBtn.dataset.copyText = verificationCode;
+    }
+
+    if (finderVerifyForm) {
+      finderVerifyForm.hidden = isRecovered || !isFinder;
+      finderVerifyForm.dataset.itemId = item.id;
+    }
+
     recoveredBanner.hidden = !isRecovered;
     if (isRecovered) {
-      recoveredDateEl.textContent = `Marked recovered on ${formatDisplayDate(
+      recoveredDateEl.textContent = `Handover code verified and marked recovered on ${formatDisplayDate(
         item.recoveredAt
       )}. This item has been removed from active listings and recorded in Recovered Records.`;
     }
   }
 
-  function handleMarkAsRecovered() {
-    const claim = getClaimById(ui.selectedClaimId);
-    const item = claim ? getItemById(claim.itemId) : null;
-    if (!claim || !item || item.status === "recovered") return;
+  function completeHandoverWithCode(itemId, rawCode, errElementId, inputId = null) {
+    const item = getItemById(itemId);
+    const user = getCurrentUser();
+    if (!item || item.status === "recovered") return;
+
+    if (item.finderId !== user.id && !canRemoveListings(user)) {
+      showToast("Only the finder who posted this item can complete the handover.", "warning");
+      return;
+    }
+
+    const approvedClaim = getClaimsForItem(item.id).find((c) => c.status === "approved");
+    if (!approvedClaim) {
+      showToast("No approved claim found to hand over.", "warning");
+      return;
+    }
+
+    const code = String(rawCode || "").trim();
+    if (errElementId) setFieldError(inputId, errElementId, "");
+
+    if (!code) {
+      const msg = "Enter the 6-digit handover verification code from the owner.";
+      if (errElementId) setFieldError(inputId, errElementId, msg);
+      showToast(msg, "warning");
+      return;
+    }
+
+    if (!backendConnected) {
+      const expectedCode = getClaimHandoverCode(approvedClaim);
+      if (!expectedCode || code !== expectedCode) {
+        const msg = "Handover code does not match. Ask the owner for the code shown in their My Claims section.";
+        if (errElementId) setFieldError(inputId, errElementId, msg);
+        showToast(msg, "error");
+        return;
+      }
+    }
 
     openConfirmModal({
-      title: "Mark Item as Recovered?",
-      message: `Confirm that "${item.title}" (${item.id}) has been collected by its owner. This will remove it from active listings and update campus recovery statistics.`,
-      confirmLabel: "Mark as Recovered",
+      title: "Verify Code & Handover Item?",
+      message: `Confirm that you checked ${approvedClaim.claimantName}'s code (${code}) and are handing over "${item.title}" (${item.id}). This will close the listing as recovered.`,
+      confirmLabel: "Complete Handover",
       danger: false,
       onConfirm: async () => {
         const recoveredAt = new Date().toISOString();
@@ -2609,7 +2947,8 @@
           try {
             const res = await api.updateItem(item.id, {
               status: "recovered",
-              recoveredAt
+              recoveredAt,
+              handoverCode: code
             });
             if (res && res.data) {
               Object.assign(item, res.data);
@@ -2617,34 +2956,84 @@
               item.status = "recovered";
               item.recoveredAt = recoveredAt;
             }
+            if (approvedClaim.handover) {
+              approvedClaim.handover.verifiedAt = recoveredAt;
+            }
             persistState();
             await refreshNotificationsFromBackend();
-            showToast(`"${item.title}" marked as recovered!`, "success");
-            renderHandoverView();
+            showToast(`Code verified! "${item.title}" handed over and marked recovered.`, "success");
+            renderActiveView();
             renderGlobalChrome();
           } catch (err) {
-            showToast(err.message || "Failed to mark item as recovered.", "error");
+            const msg = err.message || "Handover code verification failed.";
+            if (errElementId) setFieldError(inputId, errElementId, msg);
+            showToast(msg, "error");
           }
           return;
         }
 
         item.status = "recovered";
         item.recoveredAt = recoveredAt;
+        if (approvedClaim.handover) {
+          approvedClaim.handover.verifiedAt = recoveredAt;
+        }
         persistState();
 
         addNotification({
           type: "Item Recovered",
-          message: `"${item.title}" (${item.id}) has been recovered and closed. Dashboard stats updated.`,
+          message: `"${item.title}" (${item.id}) handover code verified — item marked as recovered.`,
           targetView: "handover",
-          targetId: claim.id,
+          targetId: approvedClaim.id,
           audienceUserId: "ALL"
         });
 
-        showToast(`"${item.title}" marked as recovered!`, "success");
-        renderHandoverView();
+        showToast(`Code verified! "${item.title}" handed over and marked recovered.`, "success");
+        renderActiveView();
         renderGlobalChrome();
       }
     });
+  }
+
+  function handleResolveLostAlert(itemId) {
+    const item = getItemById(itemId);
+    const user = getCurrentUser();
+    if (!item || item.status === "recovered" || item.finderId !== user.id) return;
+
+    openConfirmModal({
+      title: "Mark Lost Alert as Resolved?",
+      message: `Confirm that you found "${item.title}" (${item.id}) or no longer need this Lost Item Alert active.`,
+      confirmLabel: "Resolve Alert",
+      danger: false,
+      onConfirm: async () => {
+        const recoveredAt = new Date().toISOString();
+        const api = getApiClient();
+        if (backendConnected && api && api.updateItem) {
+          try {
+            const res = await api.updateItem(item.id, { status: "recovered", recoveredAt });
+            if (res && res.data) Object.assign(item, res.data);
+          } catch (err) {
+            showToast(err.message || "Failed to update alert.", "error");
+            return;
+          }
+        } else {
+          item.status = "recovered";
+          item.recoveredAt = recoveredAt;
+        }
+        persistState();
+        showToast(`Lost alert "${item.title}" marked resolved.`, "success");
+        renderActiveView();
+        renderGlobalChrome();
+      }
+    });
+  }
+
+  function handleMarkAsRecovered(event) {
+    if (event) event.preventDefault();
+    const claim = getClaimById(ui.selectedClaimId);
+    const item = claim ? getItemById(claim.itemId) : null;
+    if (!claim || !item || item.status === "recovered") return;
+    const inputEl = document.getElementById("handover-code-input");
+    completeHandoverWithCode(item.id, inputEl ? inputEl.value : "", "err-handover-code", "handover-code-input");
   }
 
   /* ------------------------------------------------------------------------
@@ -2745,6 +3134,21 @@
             `
             : "";
 
+        const isLostAlert = item.listingType === "lost";
+        const finderHandoverBoxHtml =
+          approvedClaim && !isRecovered
+            ? `
+              <div class="handover-verify-box">
+                <strong>Complete Handover to ${escapeHtml(approvedClaim.claimantName)}</strong>
+                <p class="card-muted">Enter the 6-digit code shown in the owner&rsquo;s <strong>My Claims</strong> section to verify pickup and mark recovered.</p>
+                <div class="handover-verify-row">
+                  <input type="text" class="form-input handover-code-input" data-handover-input="${escapeHtml(item.id)}" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="off" aria-label="Enter owner 6-digit handover code">
+                  <button type="button" class="btn btn-primary btn-sm" data-action="verify-handover" data-item-id="${escapeHtml(item.id)}">Verify &amp; Handover</button>
+                </div>
+              </div>
+            `
+            : "";
+
         return `
           <article class="record-card">
             <div class="record-card-header">
@@ -2753,13 +3157,13 @@
                 <p class="record-card-meta">
                   ${escapeHtml(item.id)} &middot; ${escapeHtml(item.category)} &middot; ${escapeHtml(
                     item.zone
-                  )} &middot; Found ${escapeHtml(formatDisplayDate(item.dateFound))}
+                  )} &middot; ${isLostAlert ? "Lost" : "Found"} ${escapeHtml(formatDisplayDate(item.dateFound))}
                 </p>
               </div>
               <div class="item-card-badges">
-                <span class="badge ${getCustodyBadgeClass(item.custodyStatus)}">${escapeHtml(
-                  getCustodyShortLabel(item.custodyStatus)
-                )}</span>
+                <span class="badge ${
+                  isLostAlert ? "badge-lost-alert" : getCustodyBadgeClass(item.custodyStatus)
+                }">${escapeHtml(isLostAlert ? "Lost Alert" : getCustodyShortLabel(item.custodyStatus))}</span>
                 ${claimSummaryBadge}
               </div>
             </div>
@@ -2767,11 +3171,22 @@
             <p class="record-card-body">${escapeHtml(item.description)}</p>
 
             ${claimsPanelHtml}
+            ${finderHandoverBoxHtml}
 
             <div class="record-card-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-action="view-item" data-item-id="${escapeHtml(item.id)}">
                 View Public Listing
               </button>
+              ${
+                !isRecovered
+                  ? `<button type="button" class="btn btn-secondary btn-sm" data-action="edit-item" data-item-id="${escapeHtml(item.id)}">Edit / Custody</button>`
+                  : ""
+              }
+              ${
+                isLostAlert && !isRecovered
+                  ? `<button type="button" class="btn btn-primary btn-sm" data-action="resolve-lost" data-item-id="${escapeHtml(item.id)}">Mark Resolved</button>`
+                  : ""
+              }
               ${
                 approvedClaim && !isRecovered
                   ? `<button type="button" class="btn btn-primary btn-sm" data-action="open-handover" data-claim-id="${escapeHtml(approvedClaim.id)}">Open Verified Handover</button>`
@@ -2827,6 +3242,7 @@
         if (!item) return "";
 
         const isRecovered = item.status === "recovered";
+        const handoverCode = getClaimHandoverCode(claim);
         const handoverPreviewHtml =
           claim.status === "approved" && claim.handover
             ? `
@@ -2838,6 +3254,20 @@
                 )}</span>
                 <span><strong>Instructions:</strong> ${escapeHtml(claim.handover.instructions)}</span>
               </div>
+              ${
+                !isRecovered && handoverCode
+                  ? `
+                    <div class="handover-code-panel">
+                      <span class="handover-code-eyebrow">Your Handover Verification Code</span>
+                      <div class="handover-code-row">
+                        <strong class="handover-code-digits">${escapeHtml(handoverCode)}</strong>
+                        <button type="button" class="btn btn-secondary btn-sm" data-action="copy-text" data-copy-text="${escapeHtml(handoverCode)}">Copy Code</button>
+                      </div>
+                      <p class="handover-code-hint">Give this 6-digit code to the finder in person so they can confirm handover.</p>
+                    </div>
+                  `
+                  : ""
+              }
             `
             : "";
 
@@ -2880,8 +3310,13 @@
               ${
                 claim.status === "approved"
                   ? `<button type="button" class="btn btn-success btn-sm" data-action="open-handover" data-claim-id="${escapeHtml(claim.id)}">${
-                      isRecovered ? "View Recovery Record" : "Open Handover & Mark Recovered"
+                      isRecovered ? "View Recovery Record" : "Open Handover & Code"
                     }</button>`
+                  : ""
+              }
+              ${
+                claim.status === "pending" && !isRecovered
+                  ? `<button type="button" class="btn btn-danger btn-sm" data-action="withdraw-claim" data-claim-id="${escapeHtml(claim.id)}">Withdraw Claim</button>`
                   : ""
               }
             </div>
@@ -2917,6 +3352,281 @@
     document.getElementById("profile-stat-reports").textContent = String(myReports.length);
     document.getElementById("profile-stat-claims").textContent = String(myClaims.length);
     document.getElementById("profile-stat-recovered").textContent = String(myRecovered.length);
+
+    const editName = document.getElementById("profile-edit-name");
+    const editDept = document.getElementById("profile-edit-department");
+    const editEmail = document.getElementById("profile-edit-email");
+    if (editName) editName.value = user.name || "";
+    if (editDept) editDept.value = user.department || "";
+    if (editEmail) editEmail.value = user.email || "";
+    setFieldError(null, "err-profile-edit", "");
+    setFieldError(null, "err-profile-password", "");
+  }
+
+  function handleSaveProfile(event) {
+    event.preventDefault();
+    setFieldError(null, "err-profile-edit", "");
+    const user = getCurrentUser();
+    const name = document.getElementById("profile-edit-name").value.trim();
+    const department = document.getElementById("profile-edit-department").value.trim();
+    const email = document.getElementById("profile-edit-email").value.trim();
+
+    if (name.length < 2) {
+      setFieldError("profile-edit-name", "err-profile-edit", "Full name must be at least 2 characters.");
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setFieldError("profile-edit-email", "err-profile-edit", "Please enter a valid campus email address.");
+      return;
+    }
+
+    openConfirmModal({
+      title: "Save Profile Updates?",
+      message: `Are you sure you want to update your profile name (${name}), department, and campus email?`,
+      confirmLabel: "Save Changes",
+      danger: false,
+      onConfirm: async () => {
+        const api = getApiClient();
+        const saveBtn = document.getElementById("btn-save-profile");
+        if (saveBtn) saveBtn.disabled = true;
+        try {
+          let updatedUser = {
+            ...user,
+            name,
+            shortName: name.split(/\s+/)[0] || name,
+            department,
+            email
+          };
+          if (backendConnected && api && api.updateUser) {
+            const res = await api.updateUser(user.id, { name, department, email });
+            if (res && res.data) {
+              updatedUser = { ...updatedUser, ...res.data };
+            }
+          }
+          state.users = getUsersList().map((u) => (u.id === user.id ? updatedUser : u));
+          const session = loadAuthSession();
+          if (session && session.userId === user.id) {
+            saveAuthSession({ ...session, user: updatedUser });
+          }
+          persistState();
+          renderGlobalChrome();
+          renderProfileView();
+          showToast("Profile updated.", "success");
+        } catch (err) {
+          setFieldError(null, "err-profile-edit", err.message || "Could not update profile.");
+          showToast(err.message || "Could not update profile.", "error");
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      }
+    });
+  }
+
+  function handleChangePassword(event) {
+    event.preventDefault();
+    setFieldError(null, "err-profile-password", "");
+    const user = getCurrentUser();
+    const currentPassword = document.getElementById("profile-current-password").value;
+    const newPassword = document.getElementById("profile-new-password").value;
+    const confirmPassword = document.getElementById("profile-confirm-password").value;
+
+    if (!currentPassword) {
+      setFieldError("profile-current-password", "err-profile-password", "Enter your current password.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setFieldError("profile-new-password", "err-profile-password", "New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setFieldError("profile-confirm-password", "err-profile-password", "New passwords do not match.");
+      return;
+    }
+
+    openConfirmModal({
+      title: "Update Account Password?",
+      message: "Are you sure you want to change your FindIt account password?",
+      confirmLabel: "Update Password",
+      danger: false,
+      onConfirm: async () => {
+        const api = getApiClient();
+        const btn = document.getElementById("btn-change-password");
+        if (btn) btn.disabled = true;
+        try {
+          if (backendConnected && api && api.updateUser) {
+            await api.updateUser(user.id, { currentPassword, newPassword });
+          } else {
+            user.localPassword = newPassword;
+            persistState();
+          }
+          const form = document.getElementById("profile-password-form");
+          if (form) form.reset();
+          resetPasswordToggles();
+          showToast("Password updated successfully.", "success");
+        } catch (err) {
+          setFieldError(null, "err-profile-password", err.message || "Failed to update password.");
+          showToast(err.message || "Failed to update password.", "error");
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+    });
+  }
+
+  function handleWithdrawClaim(claimId) {
+    const claim = getClaimById(claimId);
+    const user = getCurrentUser();
+    if (!claim || (claim.claimantId !== user.id && !canRemoveListings(user))) {
+      showToast("You cannot withdraw this claim.", "warning");
+      return;
+    }
+    if (claim.status === "approved" && !canRemoveListings(user)) {
+      showToast("Approved claims cannot be withdrawn.", "warning");
+      return;
+    }
+
+    const item = getItemById(claim.itemId);
+    openConfirmModal({
+      title: "Withdraw Ownership Claim?",
+      message: `Are you sure you want to withdraw your claim (${claim.id}) for "${item ? item.title : claim.itemId}"?`,
+      confirmLabel: "Withdraw Claim",
+      danger: true,
+      onConfirm: async () => {
+        const api = getApiClient();
+        if (backendConnected && api && api.withdrawClaim) {
+          try {
+            await api.withdrawClaim(claim.id);
+          } catch (err) {
+            showToast(err.message || "Failed to withdraw claim.", "error");
+            return;
+          }
+        }
+        state.claims = state.claims.filter((c) => c.id !== claim.id);
+        state.notifications = state.notifications.filter((n) => n.targetId !== claim.id);
+        persistState();
+        renderGlobalChrome();
+        renderActiveView();
+        showToast(`Claim ${claim.id} withdrawn.`, "info");
+      }
+    });
+  }
+
+  function openEditItemModal(itemId) {
+    const item = getItemById(itemId);
+    const user = getCurrentUser();
+    if (!item || !user) return;
+
+    if (item.finderId !== user.id && !canRemoveListings(user)) {
+      showToast("Only the reporter or moderator can edit this listing.", "warning");
+      return;
+    }
+    if (item.status === "recovered") {
+      showToast("Recovered items cannot be edited.", "warning");
+      return;
+    }
+
+    ui.editingItemId = item.id;
+    document.getElementById("edit-item-title").value = item.title || "";
+    document.getElementById("edit-item-location").value = item.locationDetail || "";
+    document.getElementById("edit-item-description").value = item.description || "";
+    document.getElementById("edit-item-handover-note").value = item.handoverNote || "";
+
+    const custodySelect = document.getElementById("edit-item-custody");
+    if (custodySelect) {
+      const targetCustody = item.custodyStatus || (item.listingType === "lost" ? "Lost Item Alert" : "Held by Finder");
+      if (!Array.from(custodySelect.options).some((opt) => opt.value === targetCustody)) {
+        const opt = document.createElement("option");
+        opt.value = targetCustody;
+        opt.textContent = targetCustody;
+        custodySelect.appendChild(opt);
+      }
+      custodySelect.value = targetCustody;
+    }
+
+    const zoneSelect = document.getElementById("edit-item-zone");
+    if (zoneSelect) {
+      const targetZone = item.zone || "Library";
+      if (!Array.from(zoneSelect.options).some((opt) => opt.value === targetZone)) {
+        const opt = document.createElement("option");
+        opt.value = targetZone;
+        opt.textContent = targetZone;
+        zoneSelect.appendChild(opt);
+      }
+      zoneSelect.value = targetZone;
+    }
+
+    setFieldError(null, "err-edit-item", "");
+    document.getElementById("edit-item-modal").hidden = false;
+    document.getElementById("edit-item-title").focus();
+  }
+
+  function closeEditItemModal() {
+    const modal = document.getElementById("edit-item-modal");
+    if (modal) modal.hidden = true;
+    ui.editingItemId = null;
+  }
+
+  async function handleSaveItemEdits(event) {
+    event.preventDefault();
+    setFieldError(null, "err-edit-item", "");
+    const item = getItemById(ui.editingItemId);
+    if (!item) {
+      closeEditItemModal();
+      return;
+    }
+
+    const title = document.getElementById("edit-item-title").value.trim();
+    const custodyStatus = document.getElementById("edit-item-custody").value;
+    const zone = document.getElementById("edit-item-zone").value;
+    const locationDetail = document.getElementById("edit-item-location").value.trim();
+    const description = document.getElementById("edit-item-description").value.trim();
+    const handoverNote = document.getElementById("edit-item-handover-note").value.trim();
+
+    if (title.length < 3) {
+      setFieldError("edit-item-title", "err-edit-item", "Title must be at least 3 characters.");
+      return;
+    }
+    if (description.length < 5) {
+      setFieldError("edit-item-description", "err-edit-item", "Description must be at least 5 characters.");
+      return;
+    }
+
+    const updates = {
+      title,
+      custodyStatus,
+      zone,
+      locationDetail,
+      description,
+      handoverNote
+    };
+
+    const saveBtn = document.getElementById("btn-edit-item-save");
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+      const api = getApiClient();
+      if (backendConnected && api && api.updateItem) {
+        const res = await api.updateItem(item.id, updates);
+        if (res && res.data) {
+          Object.assign(item, res.data);
+        } else {
+          Object.assign(item, updates);
+        }
+      } else {
+        Object.assign(item, updates);
+      }
+
+      persistState();
+      closeEditItemModal();
+      renderGlobalChrome();
+      renderActiveView();
+      showToast(`Updated listing "${item.title}".`, "success");
+    } catch (err) {
+      setFieldError(null, "err-edit-item", err.message || "Could not update listing.");
+      showToast(err.message || "Could not update listing.", "error");
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
   }
 
   function handleResetDemoData() {
@@ -3214,7 +3924,10 @@
               ${
                 entry.isModerator
                   ? '<span class="mod-protected-label">Protected</span>'
-                  : `<button type="button" class="btn btn-danger btn-sm" data-action="delete-user" data-user-id="${escapeHtml(entry.id || "")}">Delete</button>`
+                  : `<div class="mod-actions-group">
+                      <button type="button" class="btn btn-secondary btn-sm" data-action="mod-reset-password" data-user-id="${escapeHtml(entry.id || "")}">Reset Password</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="delete-user" data-user-id="${escapeHtml(entry.id || "")}">Delete</button>
+                    </div>`
               }
             </td>
           </tr>
@@ -3359,6 +4072,150 @@
     }
   }
 
+  function exportUsersCsv() {
+    if (!canRemoveListings()) {
+      showToast("Only the mod account can export the users directory.", "warning");
+      return;
+    }
+
+    const directory = Array.isArray(ui.modUsersDirectory)
+      ? ui.modUsersDirectory
+      : buildLocalUsersDirectory();
+
+    if (!directory.length) {
+      showToast("No user records available to export.", "info");
+      return;
+    }
+
+    const headers = [
+      "ID",
+      "Name",
+      "Student ID",
+      "Department",
+      "Campus Email",
+      "Role",
+      "Reports",
+      "Recovered",
+      "Claims",
+      "Joined"
+    ];
+
+    const rows = directory.map((entry) => [
+      entry.id || "",
+      entry.name || "",
+      entry.studentId || "",
+      entry.department || "",
+      entry.email || "",
+      entry.isModerator ? "Moderator" : "Student",
+      entry.reportsCount || 0,
+      entry.recoveredCount || 0,
+      entry.claimsCount || 0,
+      formatDisplayDate(entry.createdAt)
+    ]);
+
+    downloadCsv(`findit-users-${getTodayIsoDate()}.csv`, headers, rows);
+    showToast(`Exported ${directory.length} ${directory.length === 1 ? "user" : "users"} to CSV.`, "success");
+  }
+
+  function openModPasswordModal(targetUserId) {
+    const moderator = getCurrentUser();
+    if (!canRemoveListings(moderator)) {
+      showToast("Only the mod account can reset student passwords.", "warning");
+      return;
+    }
+
+    const directory = Array.isArray(ui.modUsersDirectory)
+      ? ui.modUsersDirectory
+      : buildLocalUsersDirectory();
+    const targetUser = directory.find((u) => u.id === targetUserId) ||
+      getUsersList().find((u) => u.id === targetUserId);
+
+    if (!targetUser) {
+      showToast("User account not found.", "warning");
+      return;
+    }
+
+    if (canRemoveListings(targetUser) || targetUser.id === moderator.id) {
+      showToast("The moderator account password must be updated from Profile & Settings.", "warning");
+      return;
+    }
+
+    ui.modResetUserId = targetUser.id;
+    const label = document.getElementById("mod-password-target-label");
+    if (label) {
+      label.textContent = `Assign a new temporary password for ${targetUser.name} (${targetUser.studentId}).`;
+    }
+
+    const form = document.getElementById("mod-password-form");
+    if (form) form.reset();
+    resetPasswordToggles();
+    setFieldError(null, "err-mod-password", "");
+    document.getElementById("mod-password-modal").hidden = false;
+    document.getElementById("mod-reset-new-password").focus();
+  }
+
+  function closeModPasswordModal() {
+    const modal = document.getElementById("mod-password-modal");
+    if (modal) modal.hidden = true;
+    const form = document.getElementById("mod-password-form");
+    if (form) form.reset();
+    resetPasswordToggles();
+    ui.modResetUserId = null;
+  }
+
+  async function handleModResetPassword(event) {
+    event.preventDefault();
+    setFieldError(null, "err-mod-password", "");
+
+    const moderator = getCurrentUser();
+    if (!canRemoveListings(moderator) || !ui.modResetUserId) {
+      closeModPasswordModal();
+      return;
+    }
+
+    const newPassword = document.getElementById("mod-reset-new-password").value;
+    const confirmPassword = document.getElementById("mod-reset-confirm-password").value;
+
+    if (newPassword.length < 6) {
+      setFieldError("mod-reset-new-password", "err-mod-password", "New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setFieldError("mod-reset-confirm-password", "err-mod-password", "Passwords do not match.");
+      return;
+    }
+
+    const targetId = ui.modResetUserId;
+    const targetUser = getUsersList().find((u) => u.id === targetId) ||
+      (Array.isArray(ui.modUsersDirectory) ? ui.modUsersDirectory.find((u) => u.id === targetId) : null);
+
+    const saveBtn = document.getElementById("btn-mod-password-save");
+    if (saveBtn) saveBtn.disabled = true;
+
+    try {
+      const api = getApiClient();
+      if (backendConnected && api && api.updateUser) {
+        await api.updateUser(targetId, { newPassword });
+      } else {
+        state.users = getUsersList().map((u) =>
+          u.id === targetId ? { ...u, localPassword: newPassword } : u
+        );
+        persistState();
+      }
+
+      closeModPasswordModal();
+      showToast(
+        `Password updated for ${targetUser ? `${targetUser.name} (${targetUser.studentId})` : targetId}.`,
+        "success"
+      );
+    } catch (err) {
+      setFieldError(null, "err-mod-password", err.message || "Could not update password.");
+      showToast(err.message || "Could not update password.", "error");
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
   /* ------------------------------------------------------------------------
      Landing Page Helpers
      ------------------------------------------------------------------------ */
@@ -3367,6 +4224,8 @@
     closeLandingMenu();
     closeNotificationsPanel();
     closeConfirmModal();
+    closeEditItemModal();
+    closeModPasswordModal();
 
     const appShell = document.getElementById("app-shell");
     const mobileNav = document.getElementById("mobile-bottom-nav");
@@ -3600,20 +4459,40 @@
         return;
       }
 
+      const reportTypeTab = event.target.closest("[data-report-type]");
+      if (reportTypeTab) {
+        setReportListingType(reportTypeTab.dataset.reportType);
+        return;
+      }
+
       const actionBtn = event.target.closest("[data-action]");
       if (!actionBtn) return;
 
       const action = actionBtn.dataset.action;
       if (action === "view-item") {
         navigateTo("item-detail", { itemId: actionBtn.dataset.itemId, returnTo: ui.activeView });
+      } else if (action === "edit-item") {
+        openEditItemModal(actionBtn.dataset.itemId);
       } else if (action === "delete-item") {
         handleDeleteItem(actionBtn.dataset.itemId);
+      } else if (action === "verify-handover") {
+        const box = actionBtn.closest(".handover-verify-box");
+        const inputEl = box ? box.querySelector("[data-handover-input]") : null;
+        completeHandoverWithCode(actionBtn.dataset.itemId, inputEl ? inputEl.value : "", null);
+      } else if (action === "resolve-lost") {
+        handleResolveLostAlert(actionBtn.dataset.itemId);
+      } else if (action === "withdraw-claim") {
+        handleWithdrawClaim(actionBtn.dataset.claimId);
+      } else if (action === "mod-reset-password") {
+        openModPasswordModal(actionBtn.dataset.userId);
       } else if (action === "delete-user") {
         handleDeleteUser(actionBtn.dataset.userId);
       } else if (action === "review-claim") {
         navigateTo("review-claim", { claimId: actionBtn.dataset.claimId, returnTo: "my-reports" });
       } else if (action === "open-handover") {
         navigateTo("handover", { claimId: actionBtn.dataset.claimId, returnTo: ui.activeView });
+      } else if (action === "copy-text") {
+        copyTextToClipboard(actionBtn.dataset.copyText || "", "Code copied to clipboard.");
       } else if (action === "toggle-theme") {
         toggleTheme();
       } else if (action === "toggle-password") {
@@ -3743,14 +4622,22 @@
       navigateTo("browse");
     });
 
-    // Browse live filters
+    // Browse live filters & CSV export
     document.getElementById("browse-search").addEventListener("input", renderBrowseItems);
     document.getElementById("browse-category").addEventListener("change", renderBrowseItems);
     document.getElementById("browse-zone").addEventListener("change", renderBrowseItems);
     document.getElementById("browse-custody").addEventListener("change", renderBrowseItems);
+    const browseTypeSelect = document.getElementById("browse-type");
+    if (browseTypeSelect) {
+      browseTypeSelect.addEventListener("change", renderBrowseItems);
+    }
     document.getElementById("browse-status").addEventListener("change", renderBrowseItems);
     document.getElementById("btn-clear-filters").addEventListener("click", clearBrowseFilters);
     document.getElementById("btn-empty-clear-filters").addEventListener("click", clearBrowseFilters);
+    const exportItemsBtn = document.getElementById("btn-export-items-csv");
+    if (exportItemsBtn) {
+      exportItemsBtn.addEventListener("click", exportItemsCsv);
+    }
 
     // Report Found Item form
     document.getElementById("report-form").addEventListener("submit", handleReportSubmit);
@@ -3818,7 +4705,18 @@
       ["review-pickup-location", "err-review-pickup"],
       ["review-handover-date", "err-review-date"],
       ["review-handover-time", "err-review-time"],
-      ["review-handover-instructions", "err-review-instructions"]
+      ["review-handover-instructions", "err-review-instructions"],
+      ["detail-handover-code-input", "err-detail-handover-code"],
+      ["handover-code-input", "err-handover-code"],
+      ["edit-item-title", "err-edit-item"],
+      ["edit-item-description", "err-edit-item"],
+      ["mod-reset-new-password", "err-mod-password"],
+      ["mod-reset-confirm-password", "err-mod-password"],
+      ["profile-edit-name", "err-profile-edit"],
+      ["profile-edit-email", "err-profile-edit"],
+      ["profile-current-password", "err-profile-password"],
+      ["profile-new-password", "err-profile-password"],
+      ["profile-confirm-password", "err-profile-password"]
     ].forEach(([inputId, errorId]) => {
       const el = document.getElementById(inputId);
       if (el) {
@@ -3831,6 +4729,40 @@
     document.getElementById("btn-detail-back").addEventListener("click", () => {
       navigateTo(ui.previousView || "browse");
     });
+    const detailCopyLinkBtn = document.getElementById("btn-detail-copy-link");
+    if (detailCopyLinkBtn) {
+      detailCopyLinkBtn.addEventListener("click", () => {
+        const targetId = detailCopyLinkBtn.dataset.itemId || ui.selectedItemId;
+        if (!targetId) return;
+        const shareUrl = `${window.location.origin}${window.location.pathname}#item-detail/${encodeURIComponent(targetId)}`;
+        copyTextToClipboard(shareUrl, "Shareable item link copied to clipboard.");
+      });
+    }
+    const detailEditBtn = document.getElementById("btn-detail-edit-item");
+    if (detailEditBtn) {
+      detailEditBtn.addEventListener("click", () => {
+        openEditItemModal(detailEditBtn.dataset.itemId || ui.selectedItemId);
+      });
+    }
+    const detailCopyCodeBtn = document.getElementById("btn-detail-copy-code");
+    if (detailCopyCodeBtn) {
+      detailCopyCodeBtn.addEventListener("click", () => {
+        copyTextToClipboard(detailCopyCodeBtn.dataset.copyText || "", "Handover verification code copied!");
+      });
+    }
+    const detailHandoverForm = document.getElementById("detail-finder-handover-form");
+    if (detailHandoverForm) {
+      detailHandoverForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const inputEl = document.getElementById("detail-handover-code-input");
+        completeHandoverWithCode(
+          detailHandoverForm.dataset.itemId || ui.selectedItemId,
+          inputEl ? inputEl.value : "",
+          "err-detail-handover-code",
+          "detail-handover-code-input"
+        );
+      });
+    }
     document.getElementById("btn-open-claim-form").addEventListener("click", () => {
       document.getElementById("detail-claim-intro").hidden = true;
       document.getElementById("claim-form").hidden = false;
@@ -3855,9 +4787,26 @@
     document.getElementById("btn-handover-back").addEventListener("click", () => {
       navigateTo(ui.previousView === "my-reports" ? "my-reports" : "my-claims");
     });
-    document.getElementById("btn-mark-recovered").addEventListener("click", handleMarkAsRecovered);
+    const handoverCopyCodeBtn = document.getElementById("btn-handover-copy-code");
+    if (handoverCopyCodeBtn) {
+      handoverCopyCodeBtn.addEventListener("click", () => {
+        copyTextToClipboard(handoverCopyCodeBtn.dataset.copyText || "", "Handover verification code copied!");
+      });
+    }
+    const handoverVerifyForm = document.getElementById("handover-finder-verify-form");
+    if (handoverVerifyForm) {
+      handoverVerifyForm.addEventListener("submit", handleMarkAsRecovered);
+    }
 
-    // Profile Reset Demo Data
+    // Profile Settings & Demo Data
+    const profileEditForm = document.getElementById("profile-edit-form");
+    if (profileEditForm) {
+      profileEditForm.addEventListener("submit", handleSaveProfile);
+    }
+    const profilePasswordForm = document.getElementById("profile-password-form");
+    if (profilePasswordForm) {
+      profilePasswordForm.addEventListener("submit", handleChangePassword);
+    }
     document.getElementById("btn-reset-demo").addEventListener("click", handleResetDemoData);
 
     // Confirmation Modal
@@ -3873,12 +4822,49 @@
       }
     });
 
+    // Edit Item Modal
+    const editItemForm = document.getElementById("edit-item-form");
+    if (editItemForm) {
+      editItemForm.addEventListener("submit", handleSaveItemEdits);
+    }
+    const editItemCancel = document.getElementById("btn-edit-item-cancel");
+    if (editItemCancel) {
+      editItemCancel.addEventListener("click", closeEditItemModal);
+    }
+    const editItemModal = document.getElementById("edit-item-modal");
+    if (editItemModal) {
+      editItemModal.addEventListener("click", (event) => {
+        if (event.target.id === "edit-item-modal") {
+          closeEditItemModal();
+        }
+      });
+    }
+
+    // Moderator User Password Reset Modal
+    const modPasswordForm = document.getElementById("mod-password-form");
+    if (modPasswordForm) {
+      modPasswordForm.addEventListener("submit", handleModResetPassword);
+    }
+    const modPasswordCancel = document.getElementById("btn-mod-password-cancel");
+    if (modPasswordCancel) {
+      modPasswordCancel.addEventListener("click", closeModPasswordModal);
+    }
+    const modPasswordModal = document.getElementById("mod-password-modal");
+    if (modPasswordModal) {
+      modPasswordModal.addEventListener("click", (event) => {
+        if (event.target.id === "mod-password-modal") {
+          closeModPasswordModal();
+        }
+      });
+    }
+
     // Moderator Users Directory controls
     const modSearch = document.getElementById("mod-users-search");
     const modActivity = document.getElementById("mod-users-activity-filter");
     const modSort = document.getElementById("mod-users-sort");
     const modRefresh = document.getElementById("btn-refresh-users");
     const modClear = document.getElementById("btn-mod-users-clear");
+    const exportUsersBtn = document.getElementById("btn-export-users-csv");
     if (modSearch) {
       modSearch.addEventListener("input", () => {
         renderModUsersTable(ui.modUsersDirectory || buildLocalUsersDirectory());
@@ -3897,6 +4883,9 @@
     if (modRefresh) {
       modRefresh.addEventListener("click", () => renderModUsersView(true));
     }
+    if (exportUsersBtn) {
+      exportUsersBtn.addEventListener("click", exportUsersCsv);
+    }
     if (modClear) {
       modClear.addEventListener("click", () => {
         if (modSearch) modSearch.value = "";
@@ -3910,8 +4899,14 @@
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       const landingMenu = document.getElementById("landing-mobile-menu");
+      const editModal = document.getElementById("edit-item-modal");
+      const modPassModal = document.getElementById("mod-password-modal");
       if (!document.getElementById("confirm-modal").hidden) {
         closeConfirmModal();
+      } else if (editModal && !editModal.hidden) {
+        closeEditItemModal();
+      } else if (modPassModal && !modPassModal.hidden) {
+        closeModPasswordModal();
       } else if (!document.getElementById("notifications-panel").hidden) {
         closeNotificationsPanel();
       } else if (document.getElementById("app-sidebar").classList.contains("is-open")) {
@@ -3923,9 +4918,15 @@
 
     // Browser Back/Forward hash navigation
     window.addEventListener("hashchange", () => {
-      const hashView = window.location.hash.replace(/^#/, "");
-      if (hashView && document.getElementById(`view-${hashView}`)) {
-        navigateTo(hashView, { fromHash: true });
+      const parsed = parseHashTarget(window.location.hash);
+      if (parsed && document.getElementById(`view-${parsed.viewName}`)) {
+        const navOptions = { fromHash: true };
+        if (parsed.viewName === "item-detail" && parsed.targetId) {
+          navOptions.itemId = parsed.targetId;
+        } else if ((parsed.viewName === "review-claim" || parsed.viewName === "handover") && parsed.targetId) {
+          navOptions.claimId = parsed.targetId;
+        }
+        navigateTo(parsed.viewName, navOptions);
       }
     });
   }
@@ -3946,6 +4947,8 @@
       return;
     }
 
+    const initialHashTarget = parseHashTarget(window.location.hash);
+
     state.currentUserId = session.userId;
     if (session.user) {
       const existingUsers = getUsersList();
@@ -3957,12 +4960,34 @@
     if (api && api.setCurrentUser) {
       api.setCurrentUser(session.userId);
     }
+    if (api && api.setAuthToken) {
+      api.setAuthToken(session.token || "");
+    }
 
     showAppShell();
     renderGlobalChrome();
     renderHomeDashboard();
     await hydrateFromBackend();
-    recordPageView("home");
+
+    const activeSession = loadAuthSession();
+    if (!activeSession || !activeSession.userId) {
+      return;
+    }
+
+    if (initialHashTarget && document.getElementById(`view-${initialHashTarget.viewName}`)) {
+      const navOptions = { fromHash: true };
+      if (initialHashTarget.viewName === "item-detail" && initialHashTarget.targetId) {
+        navOptions.itemId = initialHashTarget.targetId;
+      } else if (
+        (initialHashTarget.viewName === "review-claim" || initialHashTarget.viewName === "handover") &&
+        initialHashTarget.targetId
+      ) {
+        navOptions.claimId = initialHashTarget.targetId;
+      }
+      navigateTo(initialHashTarget.viewName, navOptions);
+    } else {
+      recordPageView("home");
+    }
   }
 
   if (document.readyState === "loading") {

@@ -34,8 +34,11 @@ CREATE TABLE IF NOT EXISTS items (
     secret_answer TEXT,
     handover_note TEXT,
     private_photo TEXT,
-    recovered_at TIMESTAMP
+    recovered_at TIMESTAMP,
+    listing_type VARCHAR(20) DEFAULT 'found'
 );
+
+ALTER TABLE items ADD COLUMN IF NOT EXISTS listing_type VARCHAR(20) DEFAULT 'found';
 
 -- Claims table
 CREATE TABLE IF NOT EXISTS claims (

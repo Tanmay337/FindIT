@@ -11,8 +11,12 @@ const {
   getRouteId,
   parseBody,
   generateId,
-  mapClaim,
-  mapItem,
+  mapClaimForViewer,
+  mapItemForViewer,
+  getAuthenticatedUser,
+  requireAuthenticatedUser,
+  generateHandoverCode,
+  isListingModerator,
   sendError,
 } = require('../../../lib/api-utils');
 
@@ -42,16 +46,36 @@ module.exports = async function (req, res) {
     const item = itemResult.rows[0] || null;
 
     if (req.method === 'GET') {
+      const viewer = await getAuthenticatedUser(req, db);
+      const isMod = Boolean(viewer && isListingModerator(viewer));
+      const finderId = item ? item.finder_id : '';
+      if (!viewer || (viewer.id !== claim.claimant_id && viewer.id !== finderId && !isMod)) {
+        return res.status(403).json({ success: false, error: 'Access denied' });
+      }
+      const approvedSet = claim.status === 'approved' && viewer.id === claim.claimant_id
+        ? new Set([claim.item_id])
+        : new Set();
       return res.status(200).json({
         success: true,
         data: {
-          ...mapClaim(claim),
-          item: mapItem(item),
+          ...mapClaimForViewer(claim, finderId, viewer),
+          item: mapItemForViewer(item, viewer, approvedSet),
         },
       });
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
+
+      const isMod = isListingModerator(authUser);
+      if (!item || (item.finder_id !== authUser.id && !isMod)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Only the item finder or moderator can review this claim.',
+        });
+      }
+
       const updates = await parseBody(req);
       const { status, handover, reviewerNotes } = updates;
       const now = new Date().toISOString();
@@ -91,9 +115,19 @@ module.exports = async function (req, res) {
         values.push(status);
         paramIndex++;
       }
-      if (handover !== undefined) {
+
+      let storedHandover = handover;
+      if (status === 'approved') {
+        const code = generateHandoverCode();
+        storedHandover = {
+          ...(handover && typeof handover === 'object' ? handover : {}),
+          verificationCode: code,
+        };
+      }
+
+      if (storedHandover !== undefined) {
         updateFields.push(`handover = $${paramIndex}`);
-        values.push(handover ? JSON.stringify(handover) : null);
+        values.push(storedHandover ? JSON.stringify(storedHandover) : null);
         paramIndex++;
       }
       if (reviewerNotes !== undefined) {
@@ -117,7 +151,7 @@ module.exports = async function (req, res) {
       values.push(claimId);
       const updateQuery = `UPDATE claims SET ${updateFields.join(', ')} WHERE id = $${paramIndex} RETURNING *`;
       const updateResult = await db.query(updateQuery, values);
-      const updated = mapClaim(updateResult.rows[0]);
+      const updated = mapClaimForViewer(updateResult.rows[0], item.finder_id, authUser);
 
       const itemTitle = item ? item.title : 'Found item';
       if (status === 'approved') {
@@ -127,7 +161,7 @@ module.exports = async function (req, res) {
             [
               generateId('NTF'),
               'Claim Approved',
-              `Your claim ${claimId} for "${itemTitle}" was approved! View private handover details.`,
+              `Your claim ${claimId} for "${itemTitle}" was approved! Check My Claims or the item page for pickup details and your 6-digit handover code.`,
               now,
               false,
               'handover',
@@ -143,7 +177,7 @@ module.exports = async function (req, res) {
               [
                 generateId('NTF'),
                 'Claim Approved',
-                `You approved claim ${claimId} by ${updated.claimantName} for "${itemTitle}".`,
+                `You approved claim ${claimId} by ${updated.claimantName} for "${itemTitle}". Ask for their 6-digit handover code when handing over the item.`,
                 now,
                 false,
                 'handover',
@@ -197,10 +231,29 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'DELETE') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
+
+      const isMod = isListingModerator(authUser);
+      const isOwner = claim.claimant_id === authUser.id;
+      if (!isOwner && !isMod) {
+        return res.status(403).json({
+          success: false,
+          error: 'Only the claimant or moderator can withdraw this claim.',
+        });
+      }
+      if (!isMod && claim.status === 'approved') {
+        return res.status(400).json({
+          success: false,
+          error: 'Approved claims cannot be withdrawn directly.',
+        });
+      }
+
+      await db.query('DELETE FROM notifications WHERE target_id = $1', [claimId]);
       await db.query('DELETE FROM claims WHERE id = $1', [claimId]);
       return res.status(200).json({
         success: true,
-        message: 'Claim deleted successfully',
+        message: 'Claim withdrawn successfully',
       });
     }
 

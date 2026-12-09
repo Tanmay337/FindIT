@@ -11,6 +11,9 @@ const {
   getRouteId,
   parseBody,
   mapNotification,
+  getAuthenticatedUser,
+  requireAuthenticatedUser,
+  isListingModerator,
   sendError,
 } = require('../../../lib/api-utils');
 
@@ -38,6 +41,13 @@ module.exports = async function (req, res) {
     const notification = result.rows[0];
 
     if (req.method === 'GET') {
+      const viewer = await getAuthenticatedUser(req, db);
+      if (
+        notification.audience_user_id !== 'ALL' &&
+        (!viewer || (notification.audience_user_id !== viewer.id && !isListingModerator(viewer)))
+      ) {
+        return res.status(403).json({ success: false, error: 'Access denied' });
+      }
       return res.status(200).json({
         success: true,
         data: mapNotification(notification),
@@ -45,6 +55,15 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
+      if (
+        notification.audience_user_id !== 'ALL' &&
+        notification.audience_user_id !== authUser.id &&
+        !isListingModerator(authUser)
+      ) {
+        return res.status(403).json({ success: false, error: 'Access denied' });
+      }
       const updates = await parseBody(req);
 
       const updateFields = [];
@@ -80,6 +99,11 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'DELETE') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
+      if (notification.audience_user_id !== authUser.id && !isListingModerator(authUser)) {
+        return res.status(403).json({ success: false, error: 'Access denied' });
+      }
       await db.query('DELETE FROM notifications WHERE id = $1', [notifId]);
       return res.status(200).json({
         success: true,

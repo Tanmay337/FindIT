@@ -18,16 +18,27 @@
   }
 
   let currentUserId = 'USR-101';
+  let currentAuthToken = '';
 
   class FindITApiClient {
     constructor(baseUrl = getDefaultBaseUrl()) {
       this.baseUrl = baseUrl;
       this.currentUserId = currentUserId;
+      this.authToken = currentAuthToken;
     }
 
     setCurrentUser(userId) {
       this.currentUserId = userId;
       currentUserId = userId;
+    }
+
+    setAuthToken(token) {
+      this.authToken = typeof token === 'string' ? token.trim() : '';
+      currentAuthToken = this.authToken;
+    }
+
+    getAuthToken() {
+      return this.authToken;
     }
 
     getCurrentUser() {
@@ -36,10 +47,14 @@
 
     async request(endpoint, options = {}) {
       const url = `${this.baseUrl}${endpoint}`;
+      const authHeaders = this.authToken
+        ? { Authorization: `Bearer ${this.authToken}` }
+        : {};
       const config = {
         ...options,
         headers: {
           'Content-Type': 'application/json',
+          ...authHeaders,
           ...(options.headers || {}),
         },
       };
@@ -55,7 +70,9 @@
       if (!response.ok) {
         const message =
           (payload && payload.error) || `HTTP error! status: ${response.status}`;
-        throw new Error(message);
+        const err = new Error(message);
+        err.status = response.status;
+        throw err;
       }
 
       return payload;
@@ -95,6 +112,13 @@
     async getProfile(userId = this.currentUserId) {
       const response = await this.request(`/users/${encodeURIComponent(userId)}`);
       return response.success ? response.data : null;
+    }
+
+    async updateUser(userId, updates) {
+      return this.request(`/users/${encodeURIComponent(userId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+      });
     }
 
     async deleteUser(userId, requesterId = this.currentUserId) {
@@ -186,10 +210,17 @@
       });
     }
 
-    async markItemRecovered(itemId) {
+    async withdrawClaim(claimId) {
+      return this.request(`/claims/${encodeURIComponent(claimId)}`, {
+        method: 'DELETE',
+      });
+    }
+
+    async markItemRecovered(itemId, handoverCode = '') {
       return this.updateItem(itemId, {
         status: 'recovered',
         recoveredAt: new Date().toISOString(),
+        ...(handoverCode ? { handoverCode } : {}),
       });
     }
 
@@ -231,6 +262,7 @@
 
       if (response.success && response.data) {
         this.setCurrentUser(response.data.user.id);
+        this.setAuthToken(response.data.token || '');
         return response.data;
       }
       return null;
@@ -244,6 +276,7 @@
 
       if (response.success && response.data) {
         this.setCurrentUser(response.data.user.id);
+        this.setAuthToken(response.data.token || '');
         return response.data;
       }
       return null;
@@ -252,6 +285,7 @@
     logout() {
       this.currentUserId = null;
       currentUserId = null;
+      this.setAuthToken('');
     }
 
     // ==================== TRAFFIC ====================

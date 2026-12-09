@@ -13,6 +13,9 @@ const {
   generateId,
   parsePagination,
   mapNotification,
+  getAuthenticatedUser,
+  requireAuthenticatedUser,
+  isListingModerator,
   sendError,
 } = require('../../lib/api-utils');
 
@@ -23,6 +26,8 @@ module.exports = async function (req, res) {
     if (req.method === 'GET') {
       const url = getRequestUrl(req);
       const params = url.searchParams;
+      const viewer = await getAuthenticatedUser(req, db);
+      const isMod = Boolean(viewer && isListingModerator(viewer));
 
       const singleId = params.get('id');
       if (singleId) {
@@ -30,27 +35,28 @@ module.exports = async function (req, res) {
         if (singleResult.rows.length === 0) {
           return res.status(404).json({ success: false, error: 'Notification not found' });
         }
+        const notif = singleResult.rows[0];
+        if (notif.audience_user_id !== 'ALL' && (!viewer || (notif.audience_user_id !== viewer.id && !isMod))) {
+          return res.status(403).json({ success: false, error: 'Access denied' });
+        }
         return res.status(200).json({
           success: true,
-          data: mapNotification(singleResult.rows[0]),
+          data: mapNotification(notif),
         });
       }
 
-      const userId = params.get('userId');
+      const requestedUserId = params.get('userId');
+      const effectiveUserId = viewer ? viewer.id : null;
       const read = params.get('read');
       const { limit, offset } = parsePagination(params, 50, 500);
 
-      if (!userId) {
-        return res.status(400).json({
-          success: false,
-          error: 'userId is required',
-        });
-      }
-
-      let query =
-        'SELECT * FROM notifications WHERE (audience_user_id = $1 OR audience_user_id = $2)';
-      const queryParams = [userId, 'ALL'];
-      let paramIndex = 3;
+      let query = effectiveUserId
+        ? 'SELECT * FROM notifications WHERE (audience_user_id = $1 OR audience_user_id = $2)'
+        : 'SELECT * FROM notifications WHERE audience_user_id = $1';
+      const queryParams = effectiveUserId
+        ? [isMod && requestedUserId ? requestedUserId : effectiveUserId, 'ALL']
+        : ['ALL'];
+      let paramIndex = queryParams.length + 1;
 
       if (read === 'true' || read === 'false') {
         query += ` AND read = $${paramIndex}`;
@@ -70,6 +76,8 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'POST') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
       const body = await parseBody(req);
       const { type, message, targetView, targetId, audienceUserId } = body;
       const now = new Date().toISOString();
@@ -96,7 +104,7 @@ module.exports = async function (req, res) {
         false,
         targetView || null,
         targetId || null,
-        audienceUserId || 'ALL',
+        isListingModerator(authUser) ? audienceUserId || 'ALL' : authUser.id,
       ];
       const result = await db.query(insertQuery, values);
 
@@ -107,21 +115,22 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'PUT') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
       const url = getRequestUrl(req);
       const body = await parseBody(req);
-      const userId = url.searchParams.get('userId') || body.userId;
       const markAllRead = url.searchParams.get('markAllRead') === 'true' || body.markAllRead === true;
 
-      if (!markAllRead || !userId) {
+      if (!markAllRead) {
         return res.status(400).json({
           success: false,
-          error: 'userId and markAllRead=true are required',
+          error: 'markAllRead=true is required',
         });
       }
 
       await db.query(
         "UPDATE notifications SET read = TRUE WHERE (audience_user_id = $1 OR audience_user_id = 'ALL') AND read = FALSE",
-        [userId]
+        [authUser.id]
       );
 
       return res.status(200).json({

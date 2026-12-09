@@ -12,8 +12,10 @@ const {
   generateId,
   parsePagination,
   mapUser,
+  mapUserForViewer,
   hashPassword,
   computeInitials,
+  getAuthenticatedUser,
   isListingModerator,
   requireListingModerator,
   sendError,
@@ -26,6 +28,7 @@ module.exports = async function (req, res) {
     if (req.method === 'GET') {
       const url = getRequestUrl(req);
       const params = url.searchParams;
+      const viewer = await getAuthenticatedUser(req, db);
 
       const singleId = params.get('id');
       if (singleId) {
@@ -39,7 +42,7 @@ module.exports = async function (req, res) {
         return res.status(200).json({
           success: true,
           data: {
-            user: mapUser(singleResult.rows[0]),
+            user: mapUserForViewer(singleResult.rows[0], viewer),
           },
         });
       }
@@ -152,7 +155,7 @@ module.exports = async function (req, res) {
 
       return res.status(200).json({
         success: true,
-        data: result.rows.map(mapUser),
+        data: result.rows.map((row) => mapUserForViewer(row, viewer)),
       });
     }
 

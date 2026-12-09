@@ -12,6 +12,10 @@ const {
   generateId,
   parsePagination,
   mapClaim,
+  mapClaimForViewer,
+  getAuthenticatedUser,
+  requireAuthenticatedUser,
+  isListingModerator,
   sendError,
 } = require('../../lib/api-utils');
 
@@ -31,15 +35,35 @@ module.exports = async function (req, res) {
       const url = getRequestUrl(req);
       const params = url.searchParams;
 
+      const viewer = await getAuthenticatedUser(req, db);
+      if (!viewer) {
+        return res.status(200).json({
+          success: true,
+          data: [],
+          pagination: { total: 0, limit: 100, offset: 0, returned: 0 },
+        });
+      }
+
       const singleId = params.get('id');
       if (singleId) {
-        const singleResult = await db.query('SELECT * FROM claims WHERE id = $1', [singleId]);
+        const singleResult = await db.query(
+          'SELECT c.*, i.finder_id FROM claims c LEFT JOIN items i ON i.id = c.item_id WHERE c.id = $1',
+          [singleId]
+        );
         if (singleResult.rows.length === 0) {
           return res.status(404).json({ success: false, error: 'Claim not found' });
         }
+        const row = singleResult.rows[0];
+        if (
+          row.claimant_id !== viewer.id &&
+          row.finder_id !== viewer.id &&
+          !isListingModerator(viewer)
+        ) {
+          return res.status(403).json({ success: false, error: 'Access denied' });
+        }
         return res.status(200).json({
           success: true,
-          data: mapClaim(singleResult.rows[0]),
+          data: mapClaimForViewer(row, row.finder_id, viewer),
         });
       }
 
@@ -54,25 +78,31 @@ module.exports = async function (req, res) {
       const queryParams = [];
       let paramIndex = 1;
 
+      if (!isListingModerator(viewer)) {
+        conditions.push(`(c.claimant_id = $${paramIndex} OR i.finder_id = $${paramIndex})`);
+        queryParams.push(viewer.id);
+        paramIndex++;
+      }
+
       if (status !== 'all') {
-        conditions.push(`status = $${paramIndex}`);
+        conditions.push(`c.status = $${paramIndex}`);
         queryParams.push(status);
         paramIndex++;
       }
       if (itemId) {
-        conditions.push(`item_id = $${paramIndex}`);
+        conditions.push(`c.item_id = $${paramIndex}`);
         queryParams.push(itemId);
         paramIndex++;
       }
       if (claimantId) {
-        conditions.push(`claimant_id = $${paramIndex}`);
+        conditions.push(`c.claimant_id = $${paramIndex}`);
         queryParams.push(claimantId);
         paramIndex++;
       }
 
       const whereClause = conditions.length > 0 ? ' WHERE ' + conditions.join(' AND ') : '';
-      const countQuery = `SELECT COUNT(*)::int AS total FROM claims${whereClause}`;
-      const dataQuery = `SELECT * FROM claims${whereClause} ORDER BY ${sortBy} ${sortOrder} LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+      const countQuery = `SELECT COUNT(*)::int AS total FROM claims c LEFT JOIN items i ON i.id = c.item_id${whereClause}`;
+      const dataQuery = `SELECT c.*, i.finder_id FROM claims c LEFT JOIN items i ON i.id = c.item_id${whereClause} ORDER BY c.${sortBy} ${sortOrder} LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
 
       const [countResult, result] = await Promise.all([
         db.query(countQuery, queryParams),
@@ -81,7 +111,7 @@ module.exports = async function (req, res) {
 
       return res.status(200).json({
         success: true,
-        data: result.rows.map(mapClaim),
+        data: result.rows.map((row) => mapClaimForViewer(row, row.finder_id, viewer)),
         pagination: {
           total: countResult.rows[0].total,
           limit,
@@ -92,20 +122,19 @@ module.exports = async function (req, res) {
     }
 
     if (req.method === 'POST') {
+      const authUser = await requireAuthenticatedUser(req, res, db);
+      if (!authUser) return;
+
       const body = await parseBody(req);
-      const { itemId, claimantId, claimantName, answer, note } = body;
+      const { itemId, answer, note } = body;
+      const claimantId = authUser.id;
+      const actualClaimantName = authUser.name || 'Student';
       const now = new Date().toISOString();
 
       if (!itemId) {
         return res.status(400).json({
           success: false,
           error: 'Item ID is required',
-        });
-      }
-      if (!claimantId) {
-        return res.status(400).json({
-          success: false,
-          error: 'Claimant ID is required',
         });
       }
       if (!answer || !String(answer).trim()) {
@@ -115,7 +144,10 @@ module.exports = async function (req, res) {
         });
       }
 
-      const itemResult = await db.query('SELECT id, title, status, finder_id FROM items WHERE id = $1', [itemId]);
+      const itemResult = await db.query(
+        "SELECT id, title, status, finder_id, COALESCE(listing_type, 'found') AS listing_type FROM items WHERE id = $1",
+        [itemId]
+      );
       if (itemResult.rows.length === 0) {
         return res.status(404).json({
           success: false,
@@ -124,6 +156,12 @@ module.exports = async function (req, res) {
       }
 
       const item = itemResult.rows[0];
+      if (item.listing_type === 'lost') {
+        return res.status(400).json({
+          success: false,
+          error: 'Claims cannot be submitted on a Lost Item alert.',
+        });
+      }
       if (item.status !== 'active') {
         return res.status(400).json({
           success: false,
@@ -152,12 +190,6 @@ module.exports = async function (req, res) {
           success: false,
           error: 'You already have a pending claim on this item',
         });
-      }
-
-      let actualClaimantName = claimantName;
-      if (!actualClaimantName) {
-        const userResult = await db.query('SELECT name FROM users WHERE id = $1', [claimantId]);
-        actualClaimantName = userResult.rows[0]?.name || 'Unknown';
       }
 
       const id = generateId('CLM');

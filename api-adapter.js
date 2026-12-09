@@ -20,9 +20,12 @@
   /**
    * Load full application state from the PostgreSQL-backed API.
    */
-  window.loadStateFromBackend = async function (preferredUserId) {
+  window.loadStateFromBackend = async function (preferredUserId, authToken = '') {
     const activeUserId = preferredUserId || api.getCurrentUser() || 'USR-101';
     api.setCurrentUser(activeUserId);
+    if (authToken) {
+      api.setAuthToken(authToken);
+    }
 
     const [users, items, claims, notifications] = await Promise.all([
       api.getUsers({ limit: 500 }),

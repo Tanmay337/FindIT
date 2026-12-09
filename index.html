@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="FindIt — Centralized Campus Lost & Found System with clear custody status, private ownership verification, and secure handovers.">
+  <meta name="theme-color" content="#8b1e2b">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FindIt — Campus Lost &amp; Found System">
+  <meta property="og:description" content="Search one shared campus noticeboard, verify ownership privately, and complete verified handovers with unique 6-digit codes.">
+  <meta property="og:url" content="https://find-itt.vercel.app">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>FindIt — Campus Lost &amp; Found System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -975,6 +982,15 @@
               </div>
 
               <div class="filter-field">
+                <label for="browse-type">Post Type</label>
+                <select id="browse-type" class="form-select">
+                  <option value="">All Posts</option>
+                  <option value="found">Found Items</option>
+                  <option value="lost">Lost Item Alerts</option>
+                </select>
+              </div>
+
+              <div class="filter-field">
                 <label for="browse-status">Listing Status</label>
                 <select id="browse-status" class="form-select">
                   <option value="active" selected>Active Listings</option>
@@ -987,13 +1003,16 @@
 
           <div class="results-meta">
             <p id="browse-results-count" aria-live="polite">Showing 0 items</p>
-            <span class="privacy-pill">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-              </svg>
-              Identifying details hidden until verified
-            </span>
+            <div class="results-meta-actions">
+              <span class="privacy-pill">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                Identifying details hidden until verified
+              </span>
+              <button type="button" id="btn-export-items-csv" class="btn btn-secondary btn-sm">Export CSV</button>
+            </div>
           </div>
 
           <div id="browse-items-grid" class="items-grid" aria-live="polite">
@@ -1030,13 +1049,18 @@
 
           <div class="report-layout">
             <form id="report-form" class="card form-card" novalidate>
+              <div id="report-type-tabs" class="tab-bar report-type-tabs" role="tablist" aria-label="Listing type">
+                <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-report-type="found">I Found an Item</button>
+                <button type="button" class="tab-btn" role="tab" aria-selected="false" data-report-type="lost">I Lost Something</button>
+              </div>
+
               <!-- Section 1: Public Listing Information -->
               <fieldset class="form-section">
                 <legend class="form-section-title">1. Public Listing Information</legend>
-                <p class="form-section-hint">Visible on the campus noticeboard. Hide brand names, serial numbers, or personal marks so only the real owner can identify the item.</p>
+                <p id="report-section1-hint" class="form-section-hint">Visible on the campus noticeboard. Hide brand names, serial numbers, or personal marks so only the real owner can identify the item.</p>
 
                 <div class="form-group">
-                  <label for="report-title">Vague Public Title <span class="label-hint">(Hide brand/marks)</span> <span class="required-mark" aria-hidden="true">*</span></label>
+                  <label for="report-title"><span id="report-title-label">Vague Public Title <span class="label-hint">(Hide brand/marks)</span></span> <span class="required-mark" aria-hidden="true">*</span></label>
                   <input type="text" id="report-title" name="title" class="form-input" placeholder="e.g., Black Charger, Physics Notebook, Earbuds Case" maxlength="80" required aria-describedby="err-report-title">
                   <span id="err-report-title" class="field-error" role="alert"></span>
                 </div>
@@ -1090,7 +1114,7 @@
 
                 <div class="form-row-2">
                   <div class="form-group">
-                    <label for="report-date">Date Found <span class="required-mark" aria-hidden="true">*</span></label>
+                    <label for="report-date"><span id="report-date-label">Date Found</span> <span class="required-mark" aria-hidden="true">*</span></label>
                     <input type="date" id="report-date" name="dateFound" class="form-input" required aria-describedby="err-report-date">
                     <span id="err-report-date" class="field-error" role="alert"></span>
                   </div>
@@ -1103,7 +1127,7 @@
               </fieldset>
 
               <!-- Section 2: Custody Status -->
-              <fieldset class="form-section">
+              <fieldset id="report-custody-section" class="form-section">
                 <legend class="form-section-title">2. Custody Status <span class="required-mark" aria-hidden="true">*</span></legend>
                 <p class="form-section-hint">Displayed prominently on every item card so owners know immediately where the item currently is.</p>
 
@@ -1136,7 +1160,7 @@
               </fieldset>
 
               <!-- Section 3: Private Ownership Verification -->
-              <fieldset class="form-section">
+              <fieldset id="report-verification-section" class="form-section">
                 <legend class="form-section-title">3. Private Verification &amp; Hidden Evidence</legend>
                 <p class="form-section-hint">Only the secret question is shown to claimants. Your secret answer and uploaded photo stay private.</p>
 
@@ -1178,7 +1202,7 @@
               </fieldset>
 
               <div class="form-actions">
-                <button type="submit" class="btn btn-primary btn-lg">Submit Found Item</button>
+                <button type="submit" id="btn-report-submit" class="btn btn-primary btn-lg">Submit Found Item</button>
                 <button type="button" id="btn-reset-report-form" class="btn btn-secondary">Clear Form</button>
               </div>
             </form>
@@ -1229,9 +1253,13 @@
               </div>
               <p id="detail-meta-line" class="page-subtitle">Item ID &middot; Category &middot; Reported Date</p>
             </div>
-            <button type="button" id="btn-detail-delete" class="btn btn-danger btn-sm" data-action="delete-item" hidden>
-              Remove Listing
-            </button>
+            <div class="detail-header-actions">
+              <button type="button" id="btn-detail-copy-link" class="btn btn-secondary btn-sm">Copy Link</button>
+              <button type="button" id="btn-detail-edit-item" class="btn btn-secondary btn-sm" hidden>Edit / Custody</button>
+              <button type="button" id="btn-detail-delete" class="btn btn-danger btn-sm" data-action="delete-item" hidden>
+                Remove Listing
+              </button>
+            </div>
           </div>
 
           <div class="detail-layout">
@@ -1333,6 +1361,28 @@
                 <p id="detail-callout-text"></p>
                 <div id="detail-callout-actions" class="callout-actions"></div>
               </div>
+
+              <!-- Owner Handover Verification Code (Shown on Item Page to approved claimant) -->
+              <div id="detail-owner-handover-box" class="handover-code-panel" hidden>
+                <span class="handover-code-eyebrow">Your Handover Verification Code</span>
+                <div class="handover-code-row">
+                  <strong id="detail-owner-handover-code" class="handover-code-digits">000000</strong>
+                  <button type="button" id="btn-detail-copy-code" class="btn btn-secondary btn-sm">Copy Code</button>
+                </div>
+                <p id="detail-owner-pickup-summary" class="handover-code-hint"></p>
+              </div>
+
+              <!-- Finder Handover Code Entry (Shown on Item Page to finder when claim approved) -->
+              <form id="detail-finder-handover-form" class="handover-verify-box" novalidate hidden>
+                <h3>Complete Handover</h3>
+                <p class="card-muted">Ask the owner for the 6-digit handover code shown in their <strong>My Claims</strong> section or on this item page.</p>
+                <div class="handover-verify-row">
+                  <label for="detail-handover-code-input" class="sr-only">Owner 6-digit handover code</label>
+                  <input type="text" id="detail-handover-code-input" class="form-input handover-code-input" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="off" aria-describedby="err-detail-handover-code">
+                  <button type="submit" id="btn-detail-verify-handover" class="btn btn-primary">Verify &amp; Handover</button>
+                </div>
+                <span id="err-detail-handover-code" class="field-error" role="alert"></span>
+              </form>
             </div>
           </div>
         </section>
@@ -1529,10 +1579,36 @@
                 </div>
               </div>
 
+              <!-- Owner View: Generated Handover Verification Code -->
+              <div id="handover-owner-code-box" class="handover-section" hidden>
+                <h3>Owner Handover Verification Code</h3>
+                <div class="handover-code-panel">
+                  <span class="handover-code-eyebrow">Share this code only at in-person pickup</span>
+                  <div class="handover-code-row">
+                    <strong id="handover-owner-code" class="handover-code-digits">000000</strong>
+                    <button type="button" id="btn-handover-copy-code" class="btn btn-secondary btn-sm">Copy Code</button>
+                  </div>
+                  <p class="handover-code-hint">The finder enters this 6-digit code to verify pickup and mark the item as recovered.</p>
+                </div>
+              </div>
+
+              <!-- Finder View: Enter Owner Code to Complete Handover -->
+              <form id="handover-finder-verify-form" class="handover-section" novalidate hidden>
+                <h3>Verify Owner Code to Handover</h3>
+                <div class="handover-verify-box">
+                  <p class="card-muted">Before handing the item back, ask the owner for the 6-digit code displayed in their <strong>My Claims</strong> page and enter it below.</p>
+                  <div class="handover-verify-row">
+                    <label for="handover-code-input" class="sr-only">6-digit handover verification code</label>
+                    <input type="text" id="handover-code-input" class="form-input handover-code-input" inputmode="numeric" maxlength="6" placeholder="Enter 6-digit code" autocomplete="off" aria-describedby="err-handover-code">
+                    <button type="submit" id="btn-mark-recovered" class="btn btn-primary btn-lg">
+                      Verify &amp; Handover Item
+                    </button>
+                  </div>
+                  <span id="err-handover-code" class="field-error" role="alert"></span>
+                </div>
+              </form>
+
               <div class="handover-actions">
-                <button type="button" id="btn-mark-recovered" class="btn btn-primary btn-lg">
-                  Mark as Recovered
-                </button>
                 <button type="button" class="btn btn-secondary" data-nav="browse">
                   Return to Noticeboard
                 </button>
@@ -1704,6 +1780,57 @@
             </div>
 
             <!-- Demonstration Scope vs. Production Notice + Reset -->
+            <div class="card profile-card">
+              <h2>Edit Profile Details</h2>
+              <p class="card-muted">Keep your name, department, and campus email current.</p>
+              <form id="profile-edit-form" class="profile-settings-form" novalidate>
+                <div class="form-group">
+                  <label for="profile-edit-name">Full Name</label>
+                  <input type="text" id="profile-edit-name" class="form-input" maxlength="80" required>
+                </div>
+                <div class="form-group">
+                  <label for="profile-edit-department">Department</label>
+                  <input type="text" id="profile-edit-department" class="form-input" maxlength="100" placeholder="e.g., B.Tech Computer Science">
+                </div>
+                <div class="form-group">
+                  <label for="profile-edit-email">Campus Email</label>
+                  <input type="email" id="profile-edit-email" class="form-input" maxlength="120" placeholder="e.g., student@campus.edu">
+                </div>
+                <p id="err-profile-edit" class="field-error" role="alert"></p>
+                <button type="submit" id="btn-save-profile" class="btn btn-primary">Save Profile</button>
+              </form>
+            </div>
+
+            <div class="card profile-card">
+              <h2>Change Password</h2>
+              <p class="card-muted">Update your account password while signed in.</p>
+              <form id="profile-password-form" class="profile-settings-form" novalidate>
+                <div class="form-group">
+                  <label for="profile-current-password">Current Password</label>
+                  <div class="password-input-wrap">
+                    <input type="password" id="profile-current-password" class="form-input" placeholder="Enter current password" autocomplete="current-password" required>
+                    <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="profile-current-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="profile-new-password">New Password</label>
+                  <div class="password-input-wrap">
+                    <input type="password" id="profile-new-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+                    <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="profile-new-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="profile-confirm-password">Confirm New Password</label>
+                  <div class="password-input-wrap">
+                    <input type="password" id="profile-confirm-password" class="form-input" placeholder="Re-enter new password" autocomplete="new-password" required>
+                    <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="profile-confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+                  </div>
+                </div>
+                <p id="err-profile-password" class="field-error" role="alert"></p>
+                <button type="submit" id="btn-change-password" class="btn btn-secondary">Update Password</button>
+              </form>
+            </div>
+
             <div class="card profile-card profile-card-full">
               <div class="demo-disclosure">
                 <div>
@@ -1892,7 +2019,10 @@
               <h1 id="mod-users-heading">Campus Users Directory</h1>
               <p class="page-subtitle">Moderator ledger of all registered student accounts, contact details, and activity counts.</p>
             </div>
-            <button type="button" id="btn-refresh-users" class="btn btn-secondary btn-sm">Refresh List</button>
+            <div class="detail-header-actions">
+              <button type="button" id="btn-export-users-csv" class="btn btn-secondary btn-sm">Export CSV</button>
+              <button type="button" id="btn-refresh-users" class="btn btn-secondary btn-sm">Refresh List</button>
+            </div>
           </div>
 
           <div class="stats-grid" aria-label="Registered account statistics">
@@ -2096,6 +2226,91 @@
         <button type="button" id="btn-modal-cancel" class="btn btn-secondary">Cancel</button>
         <button type="button" id="btn-modal-confirm" class="btn btn-primary">Confirm</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Edit Listing / Custody Modal -->
+  <div id="edit-item-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-item-modal-title" hidden>
+    <div class="modal-dialog modal-dialog-wide">
+      <h2 id="edit-item-modal-title">Update Listing &amp; Custody</h2>
+      <p class="card-muted">Update where the item is held or refine general details without exposing secret answers.</p>
+      <form id="edit-item-form" class="profile-settings-form" novalidate>
+        <div class="form-group">
+          <label for="edit-item-title">Title</label>
+          <input type="text" id="edit-item-title" class="form-input" maxlength="80" required>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="edit-item-custody">Custody Status</label>
+            <select id="edit-item-custody" class="form-select">
+              <option value="Held by Finder">Held by Finder</option>
+              <option value="At Specific Guard Booth">At Specific Guard Booth</option>
+              <option value="Left on Bench">Left on Bench</option>
+              <option value="Lost Item Alert">Lost Item Alert</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="edit-item-zone">Campus Zone</label>
+            <select id="edit-item-zone" class="form-select">
+              <option value="Library">Library</option>
+              <option value="Science Block">Science Block</option>
+              <option value="Cafeteria">Cafeteria</option>
+              <option value="Main Gate">Main Gate</option>
+              <option value="Sports Complex">Sports Complex</option>
+              <option value="Engineering Block">Engineering Block</option>
+              <option value="Lecture Hall">Lecture Hall</option>
+              <option value="Admin Block">Admin Block</option>
+              <option value="Hostel Area">Hostel Area</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="edit-item-location">Specific Spot / Guard Booth</label>
+          <input type="text" id="edit-item-location" class="form-input" maxlength="100">
+        </div>
+        <div class="form-group">
+          <label for="edit-item-description">General Description</label>
+          <textarea id="edit-item-description" class="form-textarea" rows="3" maxlength="300" required></textarea>
+        </div>
+        <div class="form-group">
+          <label for="edit-item-handover-note">Private Pickup Note</label>
+          <input type="text" id="edit-item-handover-note" class="form-input" maxlength="180">
+        </div>
+        <p id="err-edit-item" class="field-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" id="btn-edit-item-cancel" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-edit-item-save" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Moderator User Password Reset Modal -->
+  <div id="mod-password-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mod-password-modal-title" hidden>
+    <div class="modal-dialog">
+      <h2 id="mod-password-modal-title">Reset User Password</h2>
+      <p id="mod-password-target-label" class="card-muted">Assign a new temporary password for this account.</p>
+      <form id="mod-password-form" class="profile-settings-form" novalidate>
+        <div class="form-group">
+          <label for="mod-reset-new-password">New Password</label>
+          <div class="password-input-wrap">
+            <input type="password" id="mod-reset-new-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+            <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="mod-reset-new-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="mod-reset-confirm-password">Confirm Password</label>
+          <div class="password-input-wrap">
+            <input type="password" id="mod-reset-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+            <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="mod-reset-confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+          </div>
+        </div>
+        <p id="err-mod-password" class="field-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" id="btn-mod-password-cancel" class="btn btn-secondary">Cancel</button>
+          <button type="submit" id="btn-mod-password-save" class="btn btn-primary">Update Password</button>
+        </div>
+      </form>
     </div>
   </div>
 
