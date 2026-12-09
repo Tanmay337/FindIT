@@ -2,6 +2,7 @@
  * FindIT API - User by ID Route
  * GET /api/users/[id] - Get user details
  * PUT /api/users/[id] - Update user
+ * DELETE /api/users/[id] - Delete user and related data (moderator only)
  */
 
 const db = require('../../../lib/db');
@@ -12,6 +13,8 @@ const {
   mapUser,
   mapItem,
   mapClaim,
+  isListingModerator,
+  requireListingModerator,
   sendError,
 } = require('../../../lib/api-utils');
 
@@ -101,6 +104,61 @@ module.exports = async function (req, res) {
       return res.status(200).json({
         success: true,
         data: mapUser(updateResult.rows[0]),
+      });
+    }
+
+    if (req.method === 'DELETE') {
+      const body = await parseBody(req);
+      const moderator = await requireListingModerator(req, db, body);
+
+      if (!moderator) {
+        return res.status(403).json({
+          success: false,
+          error: 'Only the mod account can delete users.',
+        });
+      }
+
+      if (isListingModerator(user)) {
+        return res.status(400).json({
+          success: false,
+          error: 'The moderator account cannot be deleted.',
+        });
+      }
+
+      const itemsRes = await db.query('SELECT id FROM items WHERE finder_id = $1', [userId]);
+      const userItemIds = itemsRes.rows.map((row) => row.id);
+
+      const claimsRes = await db.query(
+        'SELECT id FROM claims WHERE claimant_id = $1 OR item_id = ANY($2::text[])',
+        [userId, userItemIds]
+      );
+      const relatedClaimIds = claimsRes.rows.map((row) => row.id);
+
+      const notifDeleteRes = await db.query(
+        `DELETE FROM notifications
+         WHERE audience_user_id = $1
+            OR target_id = ANY($2::text[])
+            OR target_id = ANY($3::text[])`,
+        [userId, userItemIds, relatedClaimIds]
+      );
+
+      const claimsDeleteRes = await db.query(
+        'DELETE FROM claims WHERE claimant_id = $1 OR item_id = ANY($2::text[])',
+        [userId, userItemIds]
+      );
+      const itemsDeleteRes = await db.query('DELETE FROM items WHERE finder_id = $1', [userId]);
+      await db.query('UPDATE page_views SET user_id = NULL WHERE user_id = $1', [userId]);
+      await db.query('DELETE FROM users WHERE id = $1', [userId]);
+
+      return res.status(200).json({
+        success: true,
+        message: 'User account and related data deleted successfully',
+        data: {
+          userId,
+          deletedItemsCount: itemsDeleteRes.rowCount || 0,
+          deletedClaimsCount: claimsDeleteRes.rowCount || 0,
+          deletedNotificationsCount: notifDeleteRes.rowCount || 0,
+        },
       });
     }
 

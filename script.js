@@ -3116,10 +3116,107 @@
             <td>${email}</td>
             <td class="mod-activity-cell">${reportsLabel} &middot; ${claimsLabel}</td>
             <td class="mod-date-cell">${joined}</td>
+            <td class="mod-actions-col">
+              ${
+                entry.isModerator
+                  ? '<span class="mod-protected-label">Protected</span>'
+                  : `<button type="button" class="btn btn-danger btn-sm" data-action="delete-user" data-user-id="${escapeHtml(entry.id || "")}">Delete</button>`
+              }
+            </td>
           </tr>
         `;
       })
       .join("");
+  }
+
+  function handleDeleteUser(targetUserId) {
+    const moderator = getCurrentUser();
+    if (!canRemoveListings(moderator)) {
+      showToast("Only the mod account can delete users.", "warning");
+      return;
+    }
+
+    const directory = Array.isArray(ui.modUsersDirectory)
+      ? ui.modUsersDirectory
+      : buildLocalUsersDirectory();
+    const targetUser = directory.find((u) => u.id === targetUserId) ||
+      getUsersList().find((u) => u.id === targetUserId);
+
+    if (!targetUser) {
+      showToast("User account not found.", "warning");
+      return;
+    }
+
+    if (canRemoveListings(targetUser) || targetUser.id === moderator.id) {
+      showToast("The moderator account cannot be deleted.", "warning");
+      return;
+    }
+
+    const userItemIds = new Set(
+      state.items.filter((item) => item.finderId === targetUser.id).map((item) => item.id)
+    );
+    const relatedClaimIds = new Set(
+      state.claims
+        .filter((claim) => claim.claimantId === targetUser.id || userItemIds.has(claim.itemId))
+        .map((claim) => claim.id)
+    );
+
+    const reportsCount =
+      typeof targetUser.reportsCount === "number" ? targetUser.reportsCount : userItemIds.size;
+    const claimsCount =
+      typeof targetUser.claimsCount === "number" ? targetUser.claimsCount : relatedClaimIds.size;
+
+    openConfirmModal({
+      title: "Delete User Account?",
+      message: `Permanently delete "${targetUser.name}" (${targetUser.studentId}) along with ${reportsCount} reported ${reportsCount === 1 ? "item" : "items"} and ${claimsCount} related ${claimsCount === 1 ? "claim" : "claims"}? This cannot be undone.`,
+      confirmLabel: "Delete User",
+      danger: true,
+      onConfirm: async () => {
+        const api = getApiClient();
+        if (backendConnected && api && api.deleteUser) {
+          try {
+            await api.deleteUser(targetUser.id, moderator.id);
+          } catch (err) {
+            showToast(err.message || "Failed to delete user from server.", "error");
+            return;
+          }
+        }
+
+        state.users = getUsersList().filter((u) => u.id !== targetUser.id);
+        state.items = state.items.filter((item) => item.finderId !== targetUser.id);
+        state.claims = state.claims.filter(
+          (claim) => claim.claimantId !== targetUser.id && !userItemIds.has(claim.itemId)
+        );
+        state.notifications = state.notifications.filter((notif) => {
+          if (notif.audienceUserId === targetUser.id) return false;
+          if (notif.targetId && userItemIds.has(notif.targetId)) return false;
+          if (notif.targetId && relatedClaimIds.has(notif.targetId)) return false;
+          return true;
+        });
+
+        if (Array.isArray(ui.modUsersDirectory)) {
+          ui.modUsersDirectory = ui.modUsersDirectory.filter((u) => u.id !== targetUser.id);
+        }
+
+        if (ui.selectedItemId && userItemIds.has(ui.selectedItemId)) {
+          ui.selectedItemId = null;
+        }
+        if (ui.selectedClaimId && relatedClaimIds.has(ui.selectedClaimId)) {
+          ui.selectedClaimId = null;
+        }
+
+        persistState();
+        renderGlobalChrome();
+        if (backendConnected) {
+          await refreshNotificationsFromBackend();
+        }
+        renderModUsersTable(ui.modUsersDirectory || buildLocalUsersDirectory());
+        showToast(
+          `Deleted account "${targetUser.name}" (${targetUser.studentId}).`,
+          "success"
+        );
+      }
+    });
   }
 
   async function renderModUsersView(forceRefresh = false) {
@@ -3407,6 +3504,8 @@
         navigateTo("item-detail", { itemId: actionBtn.dataset.itemId, returnTo: ui.activeView });
       } else if (action === "delete-item") {
         handleDeleteItem(actionBtn.dataset.itemId);
+      } else if (action === "delete-user") {
+        handleDeleteUser(actionBtn.dataset.userId);
       } else if (action === "review-claim") {
         navigateTo("review-claim", { claimId: actionBtn.dataset.claimId, returnTo: "my-reports" });
       } else if (action === "open-handover") {

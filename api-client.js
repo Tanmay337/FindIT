@@ -97,6 +97,17 @@
       return response.success ? response.data : null;
     }
 
+    async deleteUser(userId, requesterId = this.currentUserId) {
+      const effectiveRequester = requesterId || this.currentUserId || '';
+      const query = effectiveRequester
+        ? `?requesterId=${encodeURIComponent(effectiveRequester)}`
+        : '';
+      return this.request(`/users/${encodeURIComponent(userId)}${query}`, {
+        method: 'DELETE',
+        headers: effectiveRequester ? { 'X-User-Id': effectiveRequester } : {},
+      });
+    }
+
     // ==================== ITEMS ====================
 
     async getItems(filters = {}) {

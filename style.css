@@ -1652,6 +1652,17 @@ body.sidebar-open {
   vertical-align: middle;
 }
 
+.mod-actions-col {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mod-protected-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
 .chart-container {
   background: var(--bg-surface);
   border: 1px solid var(--border-light);
