@@ -562,10 +562,15 @@
     if (signInPanel) signInPanel.hidden = targetTab !== "signin";
     if (signUpPanel) signUpPanel.hidden = targetTab !== "signup";
     if (resetPanel) resetPanel.hidden = true;
+    setSignInMode("password");
     setAuthError("auth-signin-error", "");
+    setAuthError("auth-signin-otp-error", "");
     setAuthError("auth-signup-error", "");
     setAuthError("auth-reset-error", "");
     setSignupRosterHint("", "neutral");
+    setOtpStatusHint("signup-otp-status", "Verify your email with a 6-digit OTP before creating your account", "neutral");
+    setOtpStatusHint("signin-otp-status", "OTP will be sent automatically to your registered email", "neutral");
+    setOtpStatusHint("reset-otp-status", "OTP will be sent automatically to your registered email", "neutral");
     const resetSuccess = document.getElementById("auth-reset-success");
     if (resetSuccess) resetSuccess.hidden = true;
     resetPasswordToggles();
@@ -714,6 +719,134 @@
     }, 220);
   }
 
+  function setOtpStatusHint(elementId, message, tone = "neutral") {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    el.textContent = message || "";
+    el.classList.toggle("roster-status-ok", tone === "ok");
+    el.classList.toggle("roster-status-error", tone === "error");
+  }
+
+  function setSignInMode(mode = "password") {
+    const useOtp = mode === "otp";
+    const pwdForm = document.getElementById("signin-form");
+    const otpForm = document.getElementById("signin-otp-form");
+    if (pwdForm) pwdForm.hidden = useOtp;
+    if (otpForm) otpForm.hidden = !useOtp;
+    setAuthError("auth-signin-error", "");
+    setAuthError("auth-signin-otp-error", "");
+    if (useOtp) {
+      const pwdId = document.getElementById("signin-student-id");
+      const otpId = document.getElementById("signin-otp-student-id");
+      if (otpId && pwdId && pwdId.value.trim() && !otpId.value.trim()) {
+        otpId.value = pwdId.value.trim();
+      }
+      if (otpId) otpId.focus();
+    } else {
+      const pwdId = document.getElementById("signin-student-id");
+      if (pwdId) pwdId.focus();
+    }
+  }
+
+  async function handleSendOtpRequest({ purpose, studentIdInputId, emailInputId, statusId, errorId, buttonId, otpInputId }) {
+    setAuthError(errorId, "");
+    const studentId = (document.getElementById(studentIdInputId)?.value || "").trim();
+    const email = emailInputId ? (document.getElementById(emailInputId)?.value || "").trim() : "";
+
+    if (studentId.length < 3) {
+      setAuthError(errorId, "Please enter your MAINS ID first.");
+      return;
+    }
+    if (purpose === "signup" && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      setAuthError(errorId, "Please enter a valid email address.");
+      return;
+    }
+
+    const btn = document.getElementById(buttonId);
+    const originalLabel = btn ? btn.textContent : "Send OTP";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Sending...";
+    }
+
+    try {
+      const isHttp =
+        window.location &&
+        (window.location.protocol === "http:" || window.location.protocol === "https:");
+      const api = getApiClient();
+
+      if (!isHttp || !api || !api.sendEmailOtp) {
+        throw new Error("Email OTP requires the live backend server.");
+      }
+
+      const data = await api.sendEmailOtp({ studentId, email, purpose });
+      const msg = (data && data.message) || "OTP sent to your email.";
+      setOtpStatusHint(statusId, msg, "ok");
+      showToast(msg, "success");
+      const otpInput = document.getElementById(otpInputId);
+      if (otpInput) otpInput.focus();
+
+      if (btn) {
+        let seconds = 30;
+        btn.textContent = `Resend (${seconds}s)`;
+        const timer = setInterval(() => {
+          seconds -= 1;
+          if (seconds <= 0) {
+            clearInterval(timer);
+            btn.disabled = false;
+            btn.textContent = "Resend OTP";
+          } else {
+            btn.textContent = `Resend (${seconds}s)`;
+          }
+        }, 1000);
+      }
+    } catch (err) {
+      const message = err.message || "Could not send OTP.";
+      setAuthError(errorId, message);
+      setOtpStatusHint(statusId, message, "error");
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = originalLabel;
+      }
+    }
+  }
+
+  async function handleSignInOtpSubmit(event) {
+    event.preventDefault();
+    setAuthError("auth-signin-otp-error", "");
+
+    const studentId = document.getElementById("signin-otp-student-id").value.trim();
+    const otp = document.getElementById("signin-otp-code").value.trim();
+
+    if (studentId.length < 3) {
+      setAuthError("auth-signin-otp-error", "Please enter your MAINS ID.");
+      return;
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      setAuthError("auth-signin-otp-error", "Enter the 6-digit OTP sent to your email.");
+      return;
+    }
+
+    const submitBtn = document.getElementById("btn-signin-otp-submit");
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      const api = getApiClient();
+      const authData = await api.loginWithOtp({ studentId, otp });
+      if (!authData || !authData.user) {
+        throw new Error("Could not verify OTP.");
+      }
+      backendConnected = true;
+      document.getElementById("signin-otp-form").reset();
+      await completeAuthLogin(authData.user, authData.token);
+      showToast(`Welcome back, ${authData.user.name}!`, "success");
+    } catch (err) {
+      setAuthError("auth-signin-otp-error", err.message || "OTP sign in failed.");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
   async function handleSignInSubmit(event) {
     event.preventDefault();
     setAuthError("auth-signin-error", "");
@@ -771,11 +904,21 @@
     setAuthError("auth-signup-error", "");
 
     const studentId = document.getElementById("signup-student-id").value.trim();
+    const email = document.getElementById("signup-email").value.trim();
+    const otp = document.getElementById("signup-otp").value.trim();
     const password = document.getElementById("signup-password").value;
     const confirmPassword = document.getElementById("signup-confirm-password").value;
 
     if (studentId.length < 3) {
       setAuthError("auth-signup-error", "Please enter your MAINS ID.");
+      return;
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setAuthError("auth-signup-error", "Please enter a valid email address.");
+      return;
+    }
+    if (!/^\d{6}$/.test(otp)) {
+      setAuthError("auth-signup-error", "Please enter the 6-digit OTP sent to your email.");
       return;
     }
     if (password.length < 6) {
@@ -797,13 +940,14 @@
       const api = getApiClient();
 
       if (isHttp && api && api.signup) {
-        const authData = await api.signup({ studentId, password });
+        const authData = await api.signup({ studentId, email, otp, password });
         if (!authData || !authData.user) {
           throw new Error("Could not create account.");
         }
         backendConnected = true;
         document.getElementById("signup-form").reset();
         setSignupRosterHint("", "neutral");
+        setOtpStatusHint("signup-otp-status", "Verify your email with a 6-digit OTP before creating your account", "neutral");
         await completeAuthLogin(authData.user, authData.token);
         showToast(`Welcome to FindIt, ${authData.user.name}!`, "success");
         return;
@@ -835,7 +979,7 @@
         initials: initials || "ST",
         studentId: normalizedId,
         department: "",
-        email: "",
+        email,
         localPassword: password
       };
       document.getElementById("signup-form").reset();
@@ -4406,6 +4550,7 @@
     const resetForm = document.getElementById("reset-form");
     if (resetForm) resetForm.reset();
     setAuthError("auth-reset-error", "");
+    setOtpStatusHint("reset-otp-status", "OTP will be sent automatically to your registered email", "neutral");
     const successEl = document.getElementById("auth-reset-success");
     if (successEl) {
       successEl.textContent = "";
@@ -4423,16 +4568,16 @@
     if (successEl) successEl.hidden = true;
 
     const studentId = document.getElementById("reset-student-id").value.trim();
-    const email = document.getElementById("reset-email").value.trim();
+    const otp = document.getElementById("reset-otp").value.trim();
     const newPassword = document.getElementById("reset-new-password").value;
     const confirmPassword = document.getElementById("reset-confirm-password").value;
 
-    if (!studentId) {
-      setAuthError("auth-reset-error", "Please enter your Student ID.");
+    if (studentId.length < 3) {
+      setAuthError("auth-reset-error", "Please enter your MAINS ID.");
       return;
     }
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthError("auth-reset-error", "Please enter your registered campus email.");
+    if (!/^\d{6}$/.test(otp)) {
+      setAuthError("auth-reset-error", "Please enter the 6-digit OTP sent to your registered email.");
       return;
     }
     if (newPassword.length < 6) {
@@ -4446,7 +4591,7 @@
 
     openConfirmModal({
       title: "Reset Account Password?",
-      message: `Are you sure you want to update the password for Student ID ${studentId}?`,
+      message: `Are you sure you want to update the password for MAINS ID ${studentId}?`,
       confirmLabel: "Reset Password",
       danger: false,
       onConfirm: async () => {
@@ -4462,7 +4607,7 @@
           if (isHttp && api && api.resetPassword) {
             const result = await api.resetPassword({
               studentId,
-              email,
+              otp,
               newPassword
             });
             if (!result || !result.data) {
@@ -4475,14 +4620,15 @@
             const user = users.find(
               (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
             );
-            if (!user || !user.email || user.email.trim().toLowerCase() !== email.toLowerCase()) {
-              throw new Error("Student ID and Campus Email do not match our records.");
+            if (!user) {
+              throw new Error("No account found for this MAINS ID.");
             }
             user.localPassword = newPassword;
             persistState();
           }
 
           document.getElementById("reset-form").reset();
+          setOtpStatusHint("reset-otp-status", "OTP will be sent automatically to your registered email", "neutral");
           resetPasswordToggles();
           if (successEl) {
             successEl.textContent = "Password reset successfully! Redirecting to Sign In...";
@@ -4673,6 +4819,8 @@
     // Auth forms
     const signInForm = document.getElementById("signin-form");
     if (signInForm) signInForm.addEventListener("submit", handleSignInSubmit);
+    const signInOtpForm = document.getElementById("signin-otp-form");
+    if (signInOtpForm) signInOtpForm.addEventListener("submit", handleSignInOtpSubmit);
     const signUpForm = document.getElementById("signup-form");
     if (signUpForm) signUpForm.addEventListener("submit", handleSignUpSubmit);
     const signUpStudentIdInput = document.getElementById("signup-student-id");
@@ -4682,6 +4830,64 @@
     }
     const resetForm = document.getElementById("reset-form");
     if (resetForm) resetForm.addEventListener("submit", handleResetPasswordSubmit);
+
+    // OTP buttons & Sign-In mode toggles
+    const signInModeOtpBtn = document.getElementById("btn-signin-mode-otp");
+    if (signInModeOtpBtn) {
+      signInModeOtpBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        setSignInMode("otp");
+      });
+    }
+    const signInModePwdBtn = document.getElementById("btn-signin-mode-password");
+    if (signInModePwdBtn) {
+      signInModePwdBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        setSignInMode("password");
+      });
+    }
+    const signUpSendOtpBtn = document.getElementById("btn-signup-send-otp");
+    if (signUpSendOtpBtn) {
+      signUpSendOtpBtn.addEventListener("click", () =>
+        handleSendOtpRequest({
+          purpose: "signup",
+          studentIdInputId: "signup-student-id",
+          emailInputId: "signup-email",
+          statusId: "signup-otp-status",
+          errorId: "auth-signup-error",
+          buttonId: "btn-signup-send-otp",
+          otpInputId: "signup-otp"
+        })
+      );
+    }
+    const signInSendOtpBtn = document.getElementById("btn-signin-send-otp");
+    if (signInSendOtpBtn) {
+      signInSendOtpBtn.addEventListener("click", () =>
+        handleSendOtpRequest({
+          purpose: "login",
+          studentIdInputId: "signin-otp-student-id",
+          emailInputId: null,
+          statusId: "signin-otp-status",
+          errorId: "auth-signin-otp-error",
+          buttonId: "btn-signin-send-otp",
+          otpInputId: "signin-otp-code"
+        })
+      );
+    }
+    const resetSendOtpBtn = document.getElementById("btn-reset-send-otp");
+    if (resetSendOtpBtn) {
+      resetSendOtpBtn.addEventListener("click", () =>
+        handleSendOtpRequest({
+          purpose: "reset",
+          studentIdInputId: "reset-student-id",
+          emailInputId: null,
+          statusId: "reset-otp-status",
+          errorId: "auth-reset-error",
+          buttonId: "btn-reset-send-otp",
+          otpInputId: "reset-otp"
+        })
+      );
+    }
 
     // Forgot password link & back to sign in
     const forgotPasswordLink = document.getElementById("btn-forgot-password");

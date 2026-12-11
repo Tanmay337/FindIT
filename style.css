@@ -3142,6 +3142,29 @@ body.sidebar-open {
   font-weight: 600;
 }
 
+.otp-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.otp-input-row .form-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.otp-send-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.auth-inline-links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
 .booth-list {
   margin-top: 14px;
   display: flex;

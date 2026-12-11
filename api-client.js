@@ -268,10 +268,32 @@
       return null;
     }
 
-    async signup({ studentId, password }) {
+    async signup({ studentId, email, otp, password }) {
       const response = await this.request('/auth/signup', {
         method: 'POST',
-        body: JSON.stringify({ studentId, password }),
+        body: JSON.stringify({ studentId, email, otp, password }),
+      });
+
+      if (response.success && response.data) {
+        this.setCurrentUser(response.data.user.id);
+        this.setAuthToken(response.data.token || '');
+        return response.data;
+      }
+      return null;
+    }
+
+    async sendEmailOtp({ studentId, email = '', purpose = 'login' }) {
+      const response = await this.request('/auth/send-otp', {
+        method: 'POST',
+        body: JSON.stringify({ studentId, ...(email ? { email } : {}), purpose }),
+      });
+      return (response && response.data) || null;
+    }
+
+    async loginWithOtp({ studentId, otp }) {
+      const response = await this.request('/auth/login-otp', {
+        method: 'POST',
+        body: JSON.stringify({ studentId, otp }),
       });
 
       if (response.success && response.data) {

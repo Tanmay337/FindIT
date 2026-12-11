@@ -3,7 +3,9 @@
  * Handles all auth endpoints under /api/auth/* to stay within Vercel Hobby plan function limits (max 12 functions).
  * Routes handled:
  * - GET  /api/auth/roster?studentId=...
+ * - POST /api/auth/send-otp
  * - POST /api/auth/login
+ * - POST /api/auth/login-otp
  * - POST /api/auth/signup
  * - POST /api/auth/reset-password
  */
@@ -11,8 +13,10 @@
 const { handlePreflight, parseBody, sendError } = require('../../lib/api-utils');
 const {
   authenticateStudent,
+  authenticateWithEmailOtp,
   lookupRosterStudent,
   registerStudent,
+  requestEmailOtp,
   resetStudentPassword,
 } = require('../../lib/auth');
 
@@ -59,8 +63,38 @@ module.exports = async function (req, res) {
     const body = await parseBody(req);
 
     switch (action) {
+      case 'send-otp': {
+        const result = await requestEmailOtp(body);
+        if (result.error) {
+          return res.status(result.status).json({
+            success: false,
+            error: result.error,
+          });
+        }
+        return res.status(result.status).json({
+          success: true,
+          data: result.data,
+          message: result.data.message,
+        });
+      }
+
       case 'login': {
         const result = await authenticateStudent(body);
+        if (result.error) {
+          return res.status(result.status).json({
+            success: false,
+            error: result.error,
+          });
+        }
+        return res.status(result.status).json({
+          success: true,
+          data: result.data,
+          message: 'Sign in successful',
+        });
+      }
+
+      case 'login-otp': {
+        const result = await authenticateWithEmailOtp(body);
         if (result.error) {
           return res.status(result.status).json({
             success: false,

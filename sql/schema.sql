@@ -25,6 +25,19 @@ CREATE TABLE IF NOT EXISTS student_roster (
     claimed_at TIMESTAMP
 );
 
+-- Email OTP codes for Sign Up, Sign In, and Password Reset verification
+CREATE TABLE IF NOT EXISTS email_otps (
+    id VARCHAR(50) PRIMARY KEY,
+    student_id VARCHAR(50) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    purpose VARCHAR(30) NOT NULL,
+    code_hash TEXT NOT NULL,
+    attempts INT DEFAULT 0,
+    expires_at TIMESTAMP NOT NULL,
+    consumed_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Items table
 CREATE TABLE IF NOT EXISTS items (
     id VARCHAR(50) PRIMARY KEY,

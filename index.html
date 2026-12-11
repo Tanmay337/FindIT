@@ -83,11 +83,32 @@
               <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signin-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
             </div>
           </div>
-          <div class="form-field form-field-link">
+          <div class="form-field form-field-link auth-inline-links">
+            <a href="#" id="btn-signin-mode-otp" class="btn-link">Sign in with Email OTP</a>
             <a href="#" id="btn-forgot-password" class="btn-link">Forgot Password?</a>
           </div>
           <p id="auth-signin-error" class="auth-error" role="alert" hidden></p>
           <button type="submit" id="btn-signin-submit" class="btn btn-primary btn-block">Sign In</button>
+        </form>
+
+        <form id="signin-otp-form" class="auth-form" novalidate hidden>
+          <div class="form-field">
+            <label for="signin-otp-student-id">MAINS ID</label>
+            <div class="otp-input-row">
+              <input type="text" id="signin-otp-student-id" class="form-input" placeholder="e.g., MAINS-43925" autocomplete="username" required>
+              <button type="button" id="btn-signin-send-otp" class="btn btn-secondary btn-sm otp-send-btn">Send OTP</button>
+            </div>
+            <span id="signin-otp-status" class="form-hint">OTP will be sent automatically to your registered email</span>
+          </div>
+          <div class="form-field">
+            <label for="signin-otp-code">Email OTP</label>
+            <input type="text" id="signin-otp-code" class="form-input" placeholder="Enter 6-digit OTP" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+          </div>
+          <div class="form-field form-field-link">
+            <a href="#" id="btn-signin-mode-password" class="btn-link">← Sign in with Password</a>
+          </div>
+          <p id="auth-signin-otp-error" class="auth-error" role="alert" hidden></p>
+          <button type="submit" id="btn-signin-otp-submit" class="btn btn-primary btn-block">Verify &amp; Sign In</button>
         </form>
       </div>
 
@@ -100,21 +121,35 @@
             <span id="signup-roster-status" class="form-hint">Your name will be fetched automatically from the MirAI student database</span>
           </div>
           <div class="form-field">
-            <label for="signup-password">Password</label>
-            <div class="password-input-wrap">
-              <input type="password" id="signup-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
-              <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signup-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+            <label for="signup-email">Email Address</label>
+            <div class="otp-input-row">
+              <input type="email" id="signup-email" class="form-input" placeholder="e.g., you@gmail.com" autocomplete="email" required>
+              <button type="button" id="btn-signup-send-otp" class="btn btn-secondary btn-sm otp-send-btn">Send OTP</button>
             </div>
+            <span id="signup-otp-status" class="form-hint">Verify your email with a 6-digit OTP before creating your account</span>
           </div>
           <div class="form-field">
-            <label for="signup-confirm-password">Confirm Password</label>
-            <div class="password-input-wrap">
-              <input type="password" id="signup-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
-              <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signup-confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+            <label for="signup-otp">Email OTP</label>
+            <input type="text" id="signup-otp" class="form-input" placeholder="Enter 6-digit OTP" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+          </div>
+          <div class="form-row-2">
+            <div class="form-field">
+              <label for="signup-password">Password</label>
+              <div class="password-input-wrap">
+                <input type="password" id="signup-password" class="form-input" placeholder="Min. 6 characters" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signup-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="signup-confirm-password">Confirm Password</label>
+              <div class="password-input-wrap">
+                <input type="password" id="signup-confirm-password" class="form-input" placeholder="Re-enter password" autocomplete="new-password" required>
+                <button type="button" class="password-toggle-btn" data-action="toggle-password" data-target="signup-confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"></button>
+              </div>
             </div>
           </div>
           <p id="auth-signup-error" class="auth-error" role="alert" hidden></p>
-          <button type="submit" id="btn-signup-submit" class="btn btn-primary btn-block">Create Account</button>
+          <button type="submit" id="btn-signup-submit" class="btn btn-primary btn-block">Verify &amp; Create Account</button>
         </form>
       </div>
 
@@ -128,17 +163,21 @@
               </svg>
             </div>
             <h2>Reset Your Password</h2>
-            <p class="verify-subtitle">Confirm your Student ID and registered Campus Email to set a new password</p>
+            <p class="verify-subtitle">Enter your MAINS ID and we'll automatically send an OTP to your registered email</p>
           </div>
 
           <div class="form-field">
-            <label for="reset-student-id">Student ID</label>
-            <input type="text" id="reset-student-id" class="form-input" placeholder="e.g., MAINS-43925" autocomplete="username" required>
+            <label for="reset-student-id">MAINS ID</label>
+            <div class="otp-input-row">
+              <input type="text" id="reset-student-id" class="form-input" placeholder="e.g., MAINS-43925" autocomplete="username" required>
+              <button type="button" id="btn-reset-send-otp" class="btn btn-secondary btn-sm otp-send-btn">Send OTP</button>
+            </div>
+            <span id="reset-otp-status" class="form-hint">OTP will be sent automatically to your registered email</span>
           </div>
 
           <div class="form-field">
-            <label for="reset-email">Registered Campus Email</label>
-            <input type="email" id="reset-email" class="form-input" placeholder="e.g., tanmay.gupta@campus.edu" autocomplete="email" required>
+            <label for="reset-otp">Email OTP</label>
+            <input type="text" id="reset-otp" class="form-input" placeholder="Enter 6-digit OTP" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
           </div>
 
           <div class="form-row-2">
@@ -161,7 +200,7 @@
           <p id="auth-reset-error" class="auth-error" role="alert" hidden></p>
           <p id="auth-reset-success" class="auth-success" role="status" hidden></p>
 
-          <button type="submit" id="btn-reset-password" class="btn btn-primary btn-block">Reset Password</button>
+          <button type="submit" id="btn-reset-password" class="btn btn-primary btn-block">Verify OTP &amp; Reset Password</button>
 
           <div class="verify-actions">
             <button type="button" id="btn-back-to-signin" class="btn btn-link">← Back to Sign In</button>
