@@ -424,13 +424,23 @@ body.sidebar-open {
 .brand-mark {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
-  background: var(--accent-gradient);
-  color: #ffffff;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  overflow: hidden;
   box-shadow: var(--shadow-xs);
+}
+
+.brand-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.brand-it {
+  font-weight: 700;
+  color: var(--accent-primary);
 }
 
 .brand-text {
@@ -440,11 +450,11 @@ body.sidebar-open {
 }
 
 .brand-text strong {
-  font-family: var(--font-gothic);
-  font-size: 1.34rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1.05;
+  font-family: var(--font-display);
+  font-size: 1.46rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
   color: var(--text-primary);
 }
 
@@ -3061,12 +3071,12 @@ body.sidebar-open {
 
 .auth-brand-title {
   display: block;
-  font-family: var(--font-gothic);
-  font-size: 1.48rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  font-family: var(--font-display);
+  font-size: 1.62rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
-  line-height: 1.08;
+  line-height: 1.05;
 }
 
 .auth-brand-sub {
@@ -3603,11 +3613,11 @@ body.sidebar-open {
 }
 
 .landing-brand-text strong {
-  font-family: var(--font-gothic);
-  font-size: 1.36rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  line-height: 1.05;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
 }
 
 .landing-brand-text small {
@@ -4383,10 +4393,10 @@ body.sidebar-open {
 }
 
 .footer-brand-name strong {
-  font-family: var(--font-gothic);
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
+  font-family: var(--font-display);
+  font-size: 1.36rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
 .landing-footer-links {
