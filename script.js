@@ -275,7 +275,44 @@
     modUsersLoadedOnce: false,
     reportListingType: "found",
     editingItemId: null,
-    modResetUserId: null
+    modResetUserId: null,
+    rosterLookupTimer: null
+  };
+
+  const ROSTER_FALLBACK = {
+    "MAINS-20091": "Neev Rambhia",
+    "MAINS-24813": "Rahul singh",
+    "MAINS-27172": "Rochna Sharma",
+    "MAINS-29301": "Pratishtha keshri",
+    "MAINS-30897": "Abhishek Hiware",
+    "MAINS-27849": "Kaushal Dhaked",
+    "MAINS-33699": "Manthan Bonde",
+    "MAINS-35175": "Simran .",
+    "MAINS-34207": "deniyal bunker",
+    "MAINS-23941": "Lakshay .",
+    "MAINS-34737": "Lalit Choudhary",
+    "MAINS-33060": "Divyanshu Jha",
+    "MAINS-39918": "Sankalp Singh",
+    "MAINS-38929": "Od rahul Rameshbhai",
+    "MAINS-40692": "Gargi Baranwal",
+    "MAINS-38540": "Nidhi kumari",
+    "MAINS-39532": "Mohit upadhyay",
+    "MAINS-41391": "Chandra Sekhar Swain",
+    "MAINS-37966": "Vaibhav Singh Rao",
+    "MAINS-40277": "Prakalp Dwivedi",
+    "MAINS-41615": "Ujjal Kumar Singha",
+    "MAINS-20701": "Adarsh Kumar",
+    "MAINS-43084": "Aditya Verma",
+    "MAINS-43319": "Pushkar Shahi",
+    "MAINS-42018": "Dipanshu yadav",
+    "MAINS-43925": "Tanmay Gupta",
+    "MAINS-43952": "Vivek Kumar",
+    "MAINS-44106": "Anshu Swami",
+    "MAINS-42426": "Shivam Kumar",
+    "MAINS-44365": "Yashasvi Sarswat",
+    "MAINS-45646": "Himanshu Kumar",
+    "MAINS-46045": "Shivendra Pratap Singh",
+    "MAINS-46524": "Arman Sharma"
   };
 
   function getApiClient() {
@@ -528,6 +565,7 @@
     setAuthError("auth-signin-error", "");
     setAuthError("auth-signup-error", "");
     setAuthError("auth-reset-error", "");
+    setSignupRosterHint("", "neutral");
     const resetSuccess = document.getElementById("auth-reset-success");
     if (resetSuccess) resetSuccess.hidden = true;
     resetPasswordToggles();
@@ -550,7 +588,7 @@
     if (authScreen) authScreen.hidden = false;
 
     setAuthTab(tab);
-    const idInput = document.getElementById(tab === "signup" ? "signup-name" : "signin-student-id");
+    const idInput = document.getElementById(tab === "signup" ? "signup-student-id" : "signin-student-id");
     if (idInput) idInput.focus();
   }
 
@@ -598,6 +636,84 @@
     await hydrateFromBackend();
   }
 
+  function setSignupRosterHint(message, tone = "neutral") {
+    const el = document.getElementById("signup-roster-status");
+    if (!el) return;
+    el.textContent = message || "Your name will be fetched automatically from the MirAI student database";
+    el.classList.toggle("roster-status-ok", tone === "ok");
+    el.classList.toggle("roster-status-error", tone === "error");
+  }
+
+  async function lookupSignupRosterName(showNotFound = false) {
+    const idInput = document.getElementById("signup-student-id");
+    if (!idInput) return;
+
+    const rawId = idInput.value.trim();
+    const normalizedId = rawId.toUpperCase();
+    if (!rawId) {
+      setSignupRosterHint("", "neutral");
+      return;
+    }
+    if (!showNotFound && rawId.length < 4) {
+      setSignupRosterHint("", "neutral");
+      return;
+    }
+
+    const isHttp =
+      window.location &&
+      (window.location.protocol === "http:" || window.location.protocol === "https:");
+    const api = getApiClient();
+
+    let result = null;
+    if (isHttp && api && api.lookupRosterStudent) {
+      try {
+        result = await api.lookupRosterStudent(normalizedId);
+      } catch {
+        result = null;
+      }
+    }
+
+    if (!result) {
+      const fallbackName = ROSTER_FALLBACK[normalizedId];
+      if (fallbackName) {
+        const claimedLocally = getUsersList().some(
+          (u) => String(u.studentId || "").toUpperCase() === normalizedId
+        );
+        result = {
+          found: true,
+          claimed: claimedLocally,
+          student: { studentId: normalizedId, name: fallbackName, department: "" }
+        };
+      } else {
+        result = { found: false, claimed: false, student: null };
+      }
+    }
+
+    if (idInput.value.trim().toUpperCase() !== normalizedId) return;
+
+    if (result && result.found && result.student) {
+      if (result.claimed) {
+        setSignupRosterHint(
+          `Account already exists for ${result.student.name}. Only one account per MAINS ID is allowed.`,
+          "error"
+        );
+      } else {
+        setSignupRosterHint(`MirAI Student: ${result.student.name}`, "ok");
+      }
+    } else if (showNotFound || normalizedId.length >= 9) {
+      setSignupRosterHint("You are not a student of MirAI", "error");
+    } else {
+      setSignupRosterHint("", "neutral");
+    }
+  }
+
+  function scheduleSignupRosterLookup() {
+    if (ui.rosterLookupTimer) clearTimeout(ui.rosterLookupTimer);
+    ui.rosterLookupTimer = setTimeout(() => {
+      lookupSignupRosterName(false);
+    }, 220);
+  }
+
   async function handleSignInSubmit(event) {
     event.preventDefault();
     setAuthError("auth-signin-error", "");
@@ -606,7 +722,7 @@
     const password = document.getElementById("signin-password").value;
 
     if (!studentId || !password) {
-      setAuthError("auth-signin-error", "Enter both your Student ID and password.");
+      setAuthError("auth-signin-error", "Enter both your MAINS ID and password.");
       return;
     }
 
@@ -632,12 +748,13 @@
       }
 
       // Offline fallback when running without HTTP backend
+      const normalizedIdentifier = studentId.toLowerCase();
       const matched = getUsersList().find(
-        (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
+        (u) => String(u.studentId || "").toLowerCase() === normalizedIdentifier
       );
       const expectedPwd = (matched && matched.localPassword) || "campus123";
       if (!matched || password !== expectedPwd) {
-        throw new Error("Invalid Student ID or password.");
+        throw new Error("Invalid MAINS ID or password.");
       }
       document.getElementById("signin-form").reset();
       await completeAuthLogin(matched, "local_offline_token");
@@ -653,23 +770,12 @@
     event.preventDefault();
     setAuthError("auth-signup-error", "");
 
-    const name = document.getElementById("signup-name").value.trim();
     const studentId = document.getElementById("signup-student-id").value.trim();
-    const department = document.getElementById("signup-department").value.trim();
-    const email = document.getElementById("signup-email").value.trim();
     const password = document.getElementById("signup-password").value;
     const confirmPassword = document.getElementById("signup-confirm-password").value;
 
-    if (name.length < 2) {
-      setAuthError("auth-signup-error", "Full name must be at least 2 characters.");
-      return;
-    }
     if (studentId.length < 3) {
-      setAuthError("auth-signup-error", "Student ID must be at least 3 characters.");
-      return;
-    }
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthError("auth-signup-error", "Please enter a valid campus email address.");
+      setAuthError("auth-signup-error", "Please enter your MAINS ID.");
       return;
     }
     if (password.length < 6) {
@@ -691,31 +797,31 @@
       const api = getApiClient();
 
       if (isHttp && api && api.signup) {
-        const authData = await api.signup({
-          name,
-          studentId,
-          department,
-          email,
-          password
-        });
+        const authData = await api.signup({ studentId, password });
         if (!authData || !authData.user) {
           throw new Error("Could not create account.");
         }
         backendConnected = true;
         document.getElementById("signup-form").reset();
+        setSignupRosterHint("", "neutral");
         await completeAuthLogin(authData.user, authData.token);
         showToast(`Welcome to FindIt, ${authData.user.name}!`, "success");
         return;
       }
 
       // Offline fallback when running without HTTP backend
+      const normalizedId = studentId.toUpperCase();
+      const officialName = ROSTER_FALLBACK[normalizedId];
+      if (!officialName) {
+        throw new Error("You are not a student of MirAI");
+      }
       const exists = getUsersList().some(
-        (u) => String(u.studentId || "").toLowerCase() === studentId.toLowerCase()
+        (u) => String(u.studentId || "").toUpperCase() === normalizedId
       );
       if (exists) {
-        throw new Error("An account with this Student ID already exists.");
+        throw new Error("An account with this MAINS ID already exists. Only one account per MAINS ID is allowed.");
       }
-      const initials = name
+      const initials = officialName
         .split(/\s+/)
         .filter(Boolean)
         .map((p) => p[0])
@@ -724,15 +830,16 @@
         .substring(0, 2);
       const localUser = {
         id: generateUniqueId("USR", getUsersList()),
-        name,
-        shortName: name.split(/\s+/)[0],
+        name: officialName,
+        shortName: officialName.split(/\s+/)[0],
         initials: initials || "ST",
-        studentId,
-        department,
-        email,
+        studentId: normalizedId,
+        department: "",
+        email: "",
         localPassword: password
       };
       document.getElementById("signup-form").reset();
+      setSignupRosterHint("", "neutral");
       await completeAuthLogin(localUser, "local_offline_token");
       showToast(`Account created for ${localUser.name} (Offline Demo).`, "success");
     } catch (err) {
@@ -4424,15 +4531,6 @@
         return;
       }
 
-      const demoFill = event.target.closest("[data-demo-fill]");
-      if (demoFill) {
-        document.getElementById("signin-student-id").value = demoFill.dataset.demoFill;
-        document.getElementById("signin-password").value = "campus123";
-        setAuthError("auth-signin-error", "");
-        document.getElementById("btn-signin-submit").focus();
-        return;
-      }
-
       const navTrigger = event.target.closest("[data-nav]");
       if (navTrigger) {
         const destination = navTrigger.dataset.nav;
@@ -4577,6 +4675,11 @@
     if (signInForm) signInForm.addEventListener("submit", handleSignInSubmit);
     const signUpForm = document.getElementById("signup-form");
     if (signUpForm) signUpForm.addEventListener("submit", handleSignUpSubmit);
+    const signUpStudentIdInput = document.getElementById("signup-student-id");
+    if (signUpStudentIdInput) {
+      signUpStudentIdInput.addEventListener("input", scheduleSignupRosterLookup);
+      signUpStudentIdInput.addEventListener("blur", () => lookupSignupRosterName(true));
+    }
     const resetForm = document.getElementById("reset-form");
     if (resetForm) resetForm.addEventListener("submit", handleResetPasswordSubmit);
 

@@ -16,6 +16,15 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
 
+-- Pre-approved MirAI student roster for MAINS ID account creation
+CREATE TABLE IF NOT EXISTS student_roster (
+    student_id VARCHAR(50) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    department VARCHAR(255) DEFAULT '',
+    claimed_by_user_id VARCHAR(50),
+    claimed_at TIMESTAMP
+);
+
 -- Items table
 CREATE TABLE IF NOT EXISTS items (
     id VARCHAR(50) PRIMARY KEY,

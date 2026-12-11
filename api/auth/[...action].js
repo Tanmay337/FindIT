@@ -2,6 +2,7 @@
  * FindIT API - Unified Auth Catch-All Route
  * Handles all auth endpoints under /api/auth/* to stay within Vercel Hobby plan function limits (max 12 functions).
  * Routes handled:
+ * - GET  /api/auth/roster?studentId=...
  * - POST /api/auth/login
  * - POST /api/auth/signup
  * - POST /api/auth/reset-password
@@ -10,6 +11,7 @@
 const { handlePreflight, parseBody, sendError } = require('../../lib/api-utils');
 const {
   authenticateStudent,
+  lookupRosterStudent,
   registerStudent,
   resetStudentPassword,
 } = require('../../lib/auth');
@@ -18,13 +20,6 @@ module.exports = async function (req, res) {
   if (handlePreflight(req, res)) return;
 
   try {
-    if (req.method !== 'POST') {
-      return res.status(405).json({
-        success: false,
-        error: 'Method not allowed',
-      });
-    }
-
     let action = '';
     if (req.query && req.query.action) {
       action = Array.isArray(req.query.action) ? req.query.action[0] : req.query.action;
@@ -34,6 +29,31 @@ module.exports = async function (req, res) {
       if (authIdx !== -1 && parts[authIdx + 1]) {
         action = parts[authIdx + 1];
       }
+    }
+
+    if (req.method === 'GET' && action === 'roster') {
+      const studentId =
+        (req.query && req.query.studentId) ||
+        new URL(req.url || '/', 'http://localhost').searchParams.get('studentId') ||
+        '';
+      const result = await lookupRosterStudent(studentId);
+      if (result.error) {
+        return res.status(result.status).json({
+          success: false,
+          error: result.error,
+        });
+      }
+      return res.status(result.status).json({
+        success: true,
+        data: result.data,
+      });
+    }
+
+    if (req.method !== 'POST') {
+      return res.status(405).json({
+        success: false,
+        error: 'Method not allowed',
+      });
     }
 
     const body = await parseBody(req);

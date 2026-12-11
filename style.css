@@ -3132,24 +3132,14 @@ body.sidebar-open {
   font-weight: 600;
 }
 
-.auth-demo-box {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-light);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.roster-status-ok {
+  color: var(--success, #1f7a4d);
+  font-weight: 600;
 }
 
-.auth-demo-label {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.auth-demo-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.roster-status-error {
+  color: var(--danger);
+  font-weight: 600;
 }
 
 .booth-list {

@@ -268,10 +268,10 @@
       return null;
     }
 
-    async signup({ name, studentId, department = '', email = '', password }) {
+    async signup({ studentId, password }) {
       const response = await this.request('/auth/signup', {
         method: 'POST',
-        body: JSON.stringify({ name, studentId, department, email, password }),
+        body: JSON.stringify({ studentId, password }),
       });
 
       if (response.success && response.data) {
@@ -280,6 +280,13 @@
         return response.data;
       }
       return null;
+    }
+
+    async lookupRosterStudent(studentId) {
+      const response = await this.request(
+        `/auth/roster?studentId=${encodeURIComponent(String(studentId || '').trim())}`
+      );
+      return (response && response.data) || { found: false, claimed: false, student: null };
     }
 
     logout() {
