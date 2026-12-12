@@ -12,14 +12,14 @@
   const NOISE_SIZE = 256;
   const NOISE_CELLS = 32;
 
-  const SPREAD_MS = 1150;
-  const DISSOLVE_MS = 550;
+  const SPREAD_MS = 850;
+  const DISSOLVE_MS = 580;
   const TOTAL_MS = SPREAD_MS + DISSOLVE_MS;
 
   const SPREAD = {
-    growth: 0.72,
-    cleanupFrom: 0.52,
-    cleanupReach: 0.44,
+    growth: 0.98,
+    cleanupFrom: 0.60,
+    cleanupReach: 0.42,
     cleanupPow: 2,
   };
 
@@ -33,21 +33,21 @@
 
   // Gothic Archive palette:
   // -> dark: Nocturnal Obsidian ink (#11100f) with Oxblood Crimson & Burnished Gold wet rim
-  // -> light: Warm Aged Vellum (#efe7d7) with Oxblood Crimson & Burnished Bronze frontier
+  // -> light: Warm Aged Vellum (#efe7d7) with deep Oxblood Crimson & Burnished Bronze frontier
   const INK_PALETTE = {
     dark: {
       base: [0.067, 0.063, 0.059],
       rimOuter: [0.64, 0.14, 0.20],
       rimInner: [0.83, 0.64, 0.35],
       maxAlpha: 0.98,
-      grainStrength: 0.025,
+      grainStrength: 0.018,
     },
     light: {
       base: [0.925, 0.892, 0.828],
-      rimOuter: [0.56, 0.13, 0.18],
-      rimInner: [0.76, 0.53, 0.24],
-      maxAlpha: 0.92,
-      grainStrength: 0.045,
+      rimOuter: [0.48, 0.09, 0.14],
+      rimInner: [0.68, 0.42, 0.15],
+      maxAlpha: 0.97,
+      grainStrength: 0.022,
     },
   };
 
@@ -132,20 +132,21 @@ void main() {
   vec2 rel = css - uCenter;
   float d = length(rel);
 
-  // Subtle vellum / ink paper grain so the wash never looks like flat white/black
-  float paperGrain = gnoise2(css * 0.045 + uSeed * 2.7) * uGrainStrength;
+  // Fine multi-octave vellum / ink paper fibre grain (avoids coarse blotches)
+  float fineGrain = gnoise2(css * 0.18 + uSeed * 2.7) * 0.6 + gnoise2(css * 0.55 + uSeed * 7.1) * 0.4;
+  float paperGrain = fineGrain * uGrainStrength;
   vec3 texturedBase = clamp(uBaseColor + vec3(paperGrain, paperGrain * 0.85, paperGrain * 0.65), 0.0, 1.0);
 
-  // Stage 2: Organic radial soak/dissolve outward from the click origin
+  // Stage 2: Crisp organic radial soak/dissolve outward from the click origin
   if (uDissolve > 0.001) {
-    float waveR = uDissolve * (uMaxDist * 1.25);
-    float n = fbm3((rel / uRef) * 2.2 + uSeed * 1.3) * 140.0;
-    float edge = smoothstep(waveR - 180.0, waveR + 90.0, d + n);
+    float waveR = uDissolve * (uMaxDist * 1.22);
+    float n = fbm3((rel / uRef) * 3.2 + uSeed * 1.3) * 120.0;
+    float edge = smoothstep(waveR - 90.0, waveR + 45.0, d + n);
     float globalFade = pow(1.0 - uDissolve, 1.35);
     float a = clamp(edge * globalFade * uMaxAlpha, 0.0, 1.0);
     // Faint crimson-gold drying edge as the ink clears
     float dryRim = smoothstep(0.05, 0.5, edge) * (1.0 - smoothstep(0.5, 0.95, edge)) * globalFade;
-    vec3 col = mix(texturedBase, uRimInner, dryRim * 0.45);
+    vec3 col = mix(texturedBase, uRimInner, dryRim * 0.52);
     outColor = vec4(col, a);
     return;
   }
@@ -226,8 +227,8 @@ void main() {
   float innerRimX = (f + 22.0) / 18.0;
   float innerRim = exp(-innerRimX * innerRimX) * inked;
 
-  vec3 col = mix(texturedBase, uRimInner, innerRim * 0.42);
-  col = mix(col, uRimOuter, outerRim * 0.82);
+  vec3 col = mix(texturedBase, uRimInner, innerRim * 0.52);
+  col = mix(col, uRimOuter, outerRim * 0.85);
 
   outColor = vec4(col, clamp(cov * uMaxAlpha, 0.0, 1.0));
 }`;
@@ -393,13 +394,16 @@ void main() {
     }
 
     resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       const vw = Math.max(1, window.innerWidth);
       const vh = Math.max(1, window.innerHeight);
-      if (this.canvas.width !== vw || this.canvas.height !== vh) {
-        this.canvas.width = vw;
-        this.canvas.height = vh;
+      const width = Math.round(vw * dpr);
+      const height = Math.round(vh * dpr);
+      if (this.canvas.width !== width || this.canvas.height !== height) {
+        this.canvas.width = width;
+        this.canvas.height = height;
       }
-      this.canvasScale = 1;
+      this.canvasScale = width / vw;
       return { vw, vh };
     }
 
@@ -457,6 +461,7 @@ void main() {
   let fadeTimeout = null;
   let safetyTimeout = null;
   let pendingApply = null;
+  let pendingTheme = null;
   let transitionSeq = 0;
 
   function prefersReducedMotion() {
@@ -468,6 +473,10 @@ void main() {
 
   function getCanvas() {
     return document.getElementById('ink-canvas');
+  }
+
+  function getPendingTheme() {
+    return pendingTheme;
   }
 
   function ensureRenderer() {
@@ -494,10 +503,15 @@ void main() {
     }, 480);
   }
 
+  function clearPendingTheme() {
+    pendingApply = null;
+    pendingTheme = null;
+  }
+
   function flushPendingTheme() {
     if (typeof pendingApply === 'function') {
       const fn = pendingApply;
-      pendingApply = null;
+      clearPendingTheme();
       document.documentElement.classList.add('ink-no-transition');
       fn();
       requestAnimationFrame(() => {
@@ -545,7 +559,37 @@ void main() {
   function transition({ toTheme, origin, applyTheme }) {
     if (typeof applyTheme !== 'function') return;
 
-    // Flush any in-flight theme swap so rapid clicks stay in sync
+    const liveDomTheme = document.documentElement.getAttribute('data-theme');
+
+    // If a rapid second click reverses mid-spread back to the live DOM theme,
+    // cancel the pending swap cleanly instead of snapping the DOM underneath.
+    if (pendingApply && toTheme === liveDomTheme) {
+      const seq = ++transitionSeq;
+      clearPendingTheme();
+      applyTheme();
+      stopAnimation(false);
+
+      const canvas = getCanvas();
+      if (canvas && canvas.classList.contains('is-active')) {
+        const fadeStart = performance.now();
+        const REVERSE_FADE_MS = 240;
+        const fadeTick = (now) => {
+          if (seq !== transitionSeq) return;
+          const t = Math.min(1, (now - fadeStart) / REVERSE_FADE_MS);
+          canvas.style.opacity = String(1 - t);
+          if (t < 1) {
+            rafId = requestAnimationFrame(fadeTick);
+          } else {
+            stopAnimation(true);
+          }
+        };
+        rafId = requestAnimationFrame(fadeTick);
+      } else {
+        stopAnimation(true);
+      }
+      return;
+    }
+
     flushPendingTheme();
 
     if (prefersReducedMotion()) {
@@ -580,6 +624,7 @@ void main() {
       const palette = INK_PALETTE[toTheme] || INK_PALETTE.dark;
 
       pendingApply = applyTheme;
+      pendingTheme = toTheme;
 
       const buildFrame = (progress, elapsedSec, dissolve) => {
         const radius = maxDist * (progress / SPREAD.growth);
@@ -634,7 +679,7 @@ void main() {
 
           if (elapsedMs < SPREAD_MS) {
             const linear = Math.min(1, elapsedMs / SPREAD_MS);
-            const eased = 1 - Math.pow(1 - linear, 2.0);
+            const eased = 1 - Math.pow(1 - linear, 1.45);
             r.render(buildFrame(eased, elapsedMs * 0.001, 0));
             rafId = requestAnimationFrame(tick);
             return;
@@ -667,5 +712,5 @@ void main() {
     }
   }
 
-  window.FindItInkTransition = { transition };
+  window.FindItInkTransition = { transition, getPendingTheme };
 })();

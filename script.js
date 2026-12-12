@@ -476,7 +476,12 @@
   }
 
   function toggleTheme(triggerEl, event) {
-    const current = getResolvedTheme();
+    const pending =
+      window.FindItInkTransition &&
+      typeof window.FindItInkTransition.getPendingTheme === "function"
+        ? window.FindItInkTransition.getPendingTheme()
+        : null;
+    const current = pending || getResolvedTheme();
     const next = current === "dark" ? "light" : "dark";
 
     let origin = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
