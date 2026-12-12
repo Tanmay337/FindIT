@@ -12,36 +12,42 @@
   const NOISE_SIZE = 256;
   const NOISE_CELLS = 32;
 
-  const SPREAD_MS = 580;
-  const DISSOLVE_MS = 380;
+  const SPREAD_MS = 1150;
+  const DISSOLVE_MS = 550;
   const TOTAL_MS = SPREAD_MS + DISSOLVE_MS;
 
   const SPREAD = {
     growth: 0.72,
-    cleanupFrom: 0.48,
-    cleanupReach: 0.42,
+    cleanupFrom: 0.52,
+    cleanupReach: 0.44,
     cleanupPow: 2,
   };
 
   const INK_PARAMS = {
-    tendril: 1.0,
+    tendril: 1.12,
     noiseScale: 1.0,
-    softness: 1.4,
+    softness: 1.6,
     drift: 1.0,
-    timeScale: 1.15,
+    timeScale: 0.9,
   };
 
   // Gothic Archive palette:
-  // -> dark: Nocturnal Obsidian ink (#11100f) with Oxblood Crimson wet-ink rim (#8b1e2b)
-  // -> light: Warm Vellum wash (#f5f1e8) with Burnished Gold/Bronze rim (#d4a359)
+  // -> dark: Nocturnal Obsidian ink (#11100f) with Oxblood Crimson & Burnished Gold wet rim
+  // -> light: Warm Aged Vellum (#efe7d7) with Oxblood Crimson & Burnished Bronze frontier
   const INK_PALETTE = {
     dark: {
       base: [0.067, 0.063, 0.059],
-      rim: [0.545, 0.118, 0.169],
+      rimOuter: [0.64, 0.14, 0.20],
+      rimInner: [0.83, 0.64, 0.35],
+      maxAlpha: 0.98,
+      grainStrength: 0.025,
     },
     light: {
-      base: [0.961, 0.945, 0.910],
-      rim: [0.831, 0.639, 0.349],
+      base: [0.925, 0.892, 0.828],
+      rimOuter: [0.56, 0.13, 0.18],
+      rimInner: [0.76, 0.53, 0.24],
+      maxAlpha: 0.92,
+      grainStrength: 0.045,
     },
   };
 
@@ -61,6 +67,8 @@ uniform vec2 uRes;
 uniform vec2 uCenter;
 uniform float uRadius;
 uniform float uCleanup;
+uniform float uDissolve;
+uniform float uMaxDist;
 uniform float uTime;
 uniform float uRef;
 uniform vec2 uSeed;
@@ -70,20 +78,22 @@ uniform float uTendril;
 uniform float uNoiseScale;
 uniform float uSoftness;
 uniform float uDrift;
-uniform float uAlpha;
+uniform float uMaxAlpha;
+uniform float uGrainStrength;
 uniform vec3 uBaseColor;
-uniform vec3 uRimColor;
+uniform vec3 uRimOuter;
+uniform vec3 uRimInner;
 
 out vec4 outColor;
 
 const float A_LOBE = 0.22;
 const float A_BLOB = 0.20;
 const float A_SUM = A_LOBE + A_BLOB;
-const float TENDRIL_REACH = 0.24;
-const float FIBRE_PX = 1.8;
-const float THIN_MAX_PX = 26.0;
-const float SPECK_PX = 18.0;
-const float HAZE_PX = 16.0;
+const float TENDRIL_REACH = 0.26;
+const float FIBRE_PX = 2.0;
+const float THIN_MAX_PX = 34.0;
+const float SPECK_PX = 22.0;
+const float HAZE_PX = 20.0;
 
 uniform sampler2D uNoise;
 const float INV_CELLS = 1.0 / 32.0;
@@ -121,22 +131,33 @@ void main() {
   vec2 css = devPx / uCanvasScale;
   vec2 rel = css - uCenter;
   float d = length(rel);
-  float R = uRadius;
-  float cleanup = uCleanup;
 
-  // Fast dissolve pass once full screen is covered
-  if (uAlpha < 0.999) {
-    float grain = gnoise2(css * 0.06 + uSeed * 3.1) * 0.14;
-    float a = clamp(uAlpha + grain * uAlpha * (1.0 - uAlpha) * 4.0, 0.0, 1.0);
-    outColor = vec4(uBaseColor, a);
+  // Subtle vellum / ink paper grain so the wash never looks like flat white/black
+  float paperGrain = gnoise2(css * 0.045 + uSeed * 2.7) * uGrainStrength;
+  vec3 texturedBase = clamp(uBaseColor + vec3(paperGrain, paperGrain * 0.85, paperGrain * 0.65), 0.0, 1.0);
+
+  // Stage 2: Organic radial soak/dissolve outward from the click origin
+  if (uDissolve > 0.001) {
+    float waveR = uDissolve * (uMaxDist * 1.25);
+    float n = fbm3((rel / uRef) * 2.2 + uSeed * 1.3) * 140.0;
+    float edge = smoothstep(waveR - 180.0, waveR + 90.0, d + n);
+    float globalFade = pow(1.0 - uDissolve, 1.35);
+    float a = clamp(edge * globalFade * uMaxAlpha, 0.0, 1.0);
+    // Faint crimson-gold drying edge as the ink clears
+    float dryRim = smoothstep(0.05, 0.5, edge) * (1.0 - smoothstep(0.5, 0.95, edge)) * globalFade;
+    vec3 col = mix(texturedBase, uRimInner, dryRim * 0.45);
+    outColor = vec4(col, a);
     return;
   }
 
-  float inner = R * (1.0 - A_SUM) + cleanup - FIBRE_PX - THIN_MAX_PX - uSoftness * 2.0;
+  float R = uRadius;
+  float cleanup = uCleanup;
+
+  float inner = R * (1.0 - A_SUM) + cleanup - FIBRE_PX - THIN_MAX_PX - uSoftness * 2.0 - 42.0;
   float outer = R * (1.0 + A_SUM) * (1.0 + TENDRIL_REACH * uTendril) + cleanup + FIBRE_PX + SPECK_PX + uSoftness * 2.0;
 
   if (d < inner) {
-    outColor = vec4(uBaseColor, 1.0);
+    outColor = vec4(texturedBase, uMaxAlpha);
     return;
   }
   if (d > outer) {
@@ -168,7 +189,7 @@ void main() {
   float lenN = gnoise(dir * 3.1 + uSeed * 0.43 + vec2(0.1 * t)) * 0.5 + 0.5;
   float L = uTendril * TENDRIL_REACH * R * gate * (0.35 + 0.65 * lenN);
   float along = clamp(f / max(L, 1.0), 0.0, 1.0);
-  float width = clamp(R * 0.022, 1.5, 9.0) * (1.0 - along * along) * gate;
+  float width = clamp(R * 0.024, 1.8, 10.5) * (1.0 - along * along) * gate;
   float ft = max(f - L, ridgePx - width);
   float k = 6.0;
   float hh = clamp(0.5 + 0.5 * (ft - f) / k, 0.0, 1.0);
@@ -183,26 +204,32 @@ void main() {
   float soft = max(uSoftness, 0.6);
   float inked = 1.0 - smoothstep(-soft, soft, f);
 
-  float thinW = mix(3.0, THIN_MAX_PX, clamp(blob * 0.8 + 0.3, 0.0, 1.0));
-  float density = mix(0.65, 1.0, smoothstep(0.0, thinW, -f));
+  float thinW = mix(4.0, THIN_MAX_PX, clamp(blob * 0.8 + 0.3, 0.0, 1.0));
+  float density = mix(0.62, 1.0, smoothstep(0.0, thinW, -f));
   float cov = inked * density;
 
-  float hazeW = mix(4.0, HAZE_PX, clamp(0.5 + 0.5 * blob, 0.0, 1.0));
+  float hazeW = mix(5.0, HAZE_PX, clamp(0.5 + 0.5 * blob, 0.0, 1.0));
   float haze = (1.0 - smoothstep(0.0, hazeW, f)) * smoothstep(-0.3, 0.6, 0.35 * fibre + w.x);
-  cov = max(cov, haze * 0.28 * step(0.0, f));
+  cov = max(cov, haze * 0.32 * step(0.0, f));
 
   float ahead = clamp(f / SPECK_PX, 0.0, 1.0);
   if (f > 0.0 && ahead < 1.0) {
     float sn = gnoise2(css * 0.55 + uSeed * 7.0 + 41.0) * 0.5 + 0.5;
-    float th = mix(0.80, 0.96, ahead);
-    cov = max(cov, smoothstep(th, th + 0.04, sn) * 0.78 * (1.0 - ahead));
+    float th = mix(0.78, 0.95, ahead);
+    cov = max(cov, smoothstep(th, th + 0.04, sn) * 0.82 * (1.0 - ahead));
   }
 
-  float rimX = (f + soft * 1.2) / (soft * 2.2 + 2.5);
-  float rim = exp(-rimX * rimX) * inked;
-  vec3 col = mix(uBaseColor, uRimColor, rim * 0.65);
+  // Two-tone Gothic Archive wet-ink frontier:
+  // Outer Oxblood Crimson edge + trailing Burnished Gold/Bronze bleed
+  float outerRimX = (f + 4.5) / 8.5;
+  float outerRim = exp(-outerRimX * outerRimX) * clamp(cov * 1.4, 0.0, 1.0);
+  float innerRimX = (f + 22.0) / 18.0;
+  float innerRim = exp(-innerRimX * innerRimX) * inked;
 
-  outColor = vec4(col, clamp(cov, 0.0, 1.0));
+  vec3 col = mix(texturedBase, uRimInner, innerRim * 0.42);
+  col = mix(col, uRimOuter, outerRim * 0.82);
+
+  outColor = vec4(col, clamp(cov * uMaxAlpha, 0.0, 1.0));
 }`;
 
   // --- Deterministic tileable Perlin noise texture (4 channels, RGBA8) ---
@@ -329,9 +356,10 @@ void main() {
       const names = [
         'uNoise',
         'uCanvasScale', 'uRes',
-        'uCenter', 'uRadius', 'uCleanup', 'uTime', 'uRef', 'uSeed', 'uSeedRot',
+        'uCenter', 'uRadius', 'uCleanup', 'uDissolve', 'uMaxDist',
+        'uTime', 'uRef', 'uSeed', 'uSeedRot',
         'uTendril', 'uNoiseScale', 'uSoftness', 'uDrift',
-        'uAlpha', 'uBaseColor', 'uRimColor',
+        'uMaxAlpha', 'uGrainStrength', 'uBaseColor', 'uRimOuter', 'uRimInner',
       ];
       const map = {};
       for (const name of names) {
@@ -365,7 +393,6 @@ void main() {
     }
 
     resize() {
-      // Cap at 1x CSS pixels for guaranteed 60fps organic ink rendering on all GPUs
       const vw = Math.max(1, window.innerWidth);
       const vh = Math.max(1, window.innerHeight);
       if (this.canvas.width !== vw || this.canvas.height !== vh) {
@@ -401,6 +428,8 @@ void main() {
       gl.uniform2f(u.uCenter, p.cx, p.cy);
       gl.uniform1f(u.uRadius, p.radius);
       gl.uniform1f(u.uCleanup, p.cleanup);
+      gl.uniform1f(u.uDissolve, p.dissolve);
+      gl.uniform1f(u.uMaxDist, p.maxDist);
       gl.uniform1f(u.uTime, p.time);
       gl.uniform1f(u.uRef, p.ref);
       gl.uniform2f(u.uSeed, p.seedX, p.seedY);
@@ -410,9 +439,11 @@ void main() {
       gl.uniform1f(u.uNoiseScale, INK_PARAMS.noiseScale);
       gl.uniform1f(u.uSoftness, INK_PARAMS.softness);
       gl.uniform1f(u.uDrift, INK_PARAMS.drift);
-      gl.uniform1f(u.uAlpha, p.alpha);
+      gl.uniform1f(u.uMaxAlpha, p.maxAlpha);
+      gl.uniform1f(u.uGrainStrength, p.grainStrength);
       gl.uniform3fv(u.uBaseColor, p.baseColor);
-      gl.uniform3fv(u.uRimColor, p.rimColor);
+      gl.uniform3fv(u.uRimOuter, p.rimOuter);
+      gl.uniform3fv(u.uRimInner, p.rimInner);
 
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
@@ -550,7 +581,7 @@ void main() {
 
       pendingApply = applyTheme;
 
-      const buildFrame = (progress, elapsedSec, alpha) => {
+      const buildFrame = (progress, elapsedSec, dissolve) => {
         const radius = maxDist * (progress / SPREAD.growth);
         let cleanup = 0;
         if (progress > SPREAD.cleanupFrom) {
@@ -567,21 +598,25 @@ void main() {
           cy,
           radius,
           cleanup,
+          dissolve,
+          maxDist,
           time: elapsedSec * INK_PARAMS.timeScale,
           ref,
           seedX: seed.seedX,
           seedY: seed.seedY,
           seedRot: seed.seedRot,
-          alpha,
+          maxAlpha: palette.maxAlpha,
+          grainStrength: palette.grainStrength,
           baseColor: palette.base,
-          rimColor: palette.rim,
+          rimOuter: palette.rimOuter,
+          rimInner: palette.rimInner,
         };
       };
 
       canvas.style.pointerEvents = 'none';
       canvas.style.opacity = '1';
       canvas.classList.add('is-active');
-      r.render(buildFrame(0.01, 0, 1.0));
+      r.render(buildFrame(0.01, 0, 0));
 
       const startTime = performance.now();
 
@@ -590,7 +625,7 @@ void main() {
         if (seq !== transitionSeq) return;
         flushPendingTheme();
         stopAnimation(true);
-      }, TOTAL_MS + 350);
+      }, TOTAL_MS + 400);
 
       const tick = (now) => {
         if (seq !== transitionSeq) return;
@@ -599,8 +634,8 @@ void main() {
 
           if (elapsedMs < SPREAD_MS) {
             const linear = Math.min(1, elapsedMs / SPREAD_MS);
-            const eased = 1 - Math.pow(1 - linear, 3);
-            r.render(buildFrame(eased, elapsedMs * 0.001, 1.0));
+            const eased = 1 - Math.pow(1 - linear, 2.0);
+            r.render(buildFrame(eased, elapsedMs * 0.001, 0));
             rafId = requestAnimationFrame(tick);
             return;
           }
@@ -611,8 +646,8 @@ void main() {
           const dissolveElapsed = elapsedMs - SPREAD_MS;
           if (dissolveElapsed < DISSOLVE_MS) {
             const dt = Math.min(1, dissolveElapsed / DISSOLVE_MS);
-            const alpha = Math.pow(1 - dt, 1.6);
-            r.render(buildFrame(1, elapsedMs * 0.001, alpha));
+            const easedDissolve = 1 - Math.pow(1 - dt, 1.8);
+            r.render(buildFrame(1, elapsedMs * 0.001, easedDissolve));
             rafId = requestAnimationFrame(tick);
             return;
           }
