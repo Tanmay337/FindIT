@@ -455,6 +455,11 @@
     }
 
     const isDark = resolved === "dark";
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", isDark ? "#11100f" : "#8b1e2b");
+    }
+
     const nextLabel = isDark ? "Light Mode" : "Dark Mode";
     const nextTitle = isDark ? "Switch to light mode" : "Switch to dark mode";
     const iconSvg = isDark ? SUN_ICON_SVG : MOON_ICON_SVG;
@@ -470,9 +475,34 @@
     });
   }
 
-  function toggleTheme() {
+  function toggleTheme(triggerEl, event) {
     const current = getResolvedTheme();
-    applyTheme(current === "dark" ? "light" : "dark", true);
+    const next = current === "dark" ? "light" : "dark";
+
+    let origin = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    if (event && (event.clientX || event.clientY)) {
+      origin = { x: event.clientX, y: event.clientY };
+    } else if (triggerEl && typeof triggerEl.getBoundingClientRect === "function") {
+      const rect = triggerEl.getBoundingClientRect();
+      origin = {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      };
+    }
+
+    if (
+      window.FindItInkTransition &&
+      typeof window.FindItInkTransition.transition === "function"
+    ) {
+      window.FindItInkTransition.transition({
+        fromTheme: current,
+        toTheme: next,
+        origin,
+        applyTheme: () => applyTheme(next, true),
+      });
+    } else {
+      applyTheme(next, true);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -4738,7 +4768,7 @@
       } else if (action === "copy-text") {
         copyTextToClipboard(actionBtn.dataset.copyText || "", "Code copied to clipboard.");
       } else if (action === "toggle-theme") {
-        toggleTheme();
+        toggleTheme(actionBtn, event);
       } else if (action === "toggle-password") {
         togglePasswordVisibility(actionBtn);
       } else if (action === "logout") {

@@ -4993,6 +4993,54 @@ html {
   font-variant-numeric: tabular-nums;
 }
 
+/* WebGL2 Ink-Bleed Theme Transition Overlay & Fallback */
+.ink-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  display: block;
+}
+
+.ink-canvas.is-active {
+  visibility: visible;
+}
+
+html.ink-no-transition,
+html.ink-no-transition *,
+html.ink-no-transition *::before,
+html.ink-no-transition *::after {
+  transition: none !important;
+}
+
+html.theme-fade,
+html.theme-fade body,
+html.theme-fade .sidebar,
+html.theme-fade .topbar,
+html.theme-fade .card,
+html.theme-fade .item-card,
+html.theme-fade .record-card,
+html.theme-fade .stat-card,
+html.theme-fade .auth-card,
+html.theme-fade .landing-screen {
+  transition: background-color 0.45s ease, color 0.45s ease, border-color 0.45s ease !important;
+}
+
+.theme-toggle-btn .theme-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme-toggle-btn:hover .theme-icon {
+  transform: rotate(-18deg) scale(1.08);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

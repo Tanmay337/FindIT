@@ -22,12 +22,15 @@
         var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         var theme = saved === 'dark' || saved === 'light' ? saved : (prefersDark ? 'dark' : 'light');
         document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#11100f' : '#8b1e2b');
       } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="style.css">
   <script src="api-client.js" defer></script>
   <script src="api-adapter.js" defer></script>
+  <script src="ink-transition.js" defer></script>
   <script src="script.js" defer></script>
 </head>
 <body>
@@ -2343,5 +2346,8 @@
 
   <!-- Live Toast Notification Region -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- WebGL2 Ink-Bleed Theme Transition Overlay -->
+  <canvas id="ink-canvas" class="ink-canvas" aria-hidden="true"></canvas>
 </body>
 </html>
