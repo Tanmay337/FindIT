@@ -113,6 +113,17 @@
           <p id="auth-signin-otp-error" class="auth-error" role="alert" hidden></p>
           <button type="submit" id="btn-signin-otp-submit" class="btn btn-primary btn-block">Verify &amp; Sign In</button>
         </form>
+
+        <div class="auth-divider" role="separator" aria-label="or">
+          <span>or</span>
+        </div>
+        <button type="button" id="btn-demo-login" class="btn btn-secondary btn-block auth-demo-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          <span id="btn-demo-login-label">Try Demo Account &mdash; 1-Click Tour</span>
+        </button>
+        <p class="auth-demo-note">ID: <code>123456789</code> &middot; Password: <code>123456789</code></p>
       </div>
 
       <!-- Sign Up Panel -->
@@ -1761,6 +1772,16 @@
                 </button>
               </div>
 
+              <div id="profile-tour-section" class="account-session-section" hidden>
+                <div>
+                  <h3>Guided Walkthrough</h3>
+                  <p class="card-muted">Replay the interactive spotlight tour of FindIt&rsquo;s key features.</p>
+                </div>
+                <button type="button" id="btn-replay-tour" class="btn btn-secondary btn-sm">
+                  Replay Tour
+                </button>
+              </div>
+
               <div class="account-session-section">
                 <div>
                   <h3>Account Session</h3>
@@ -2341,6 +2362,28 @@
           <button type="submit" id="btn-mod-password-save" class="btn btn-primary">Update Password</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Interactive Spotlight Walkthrough Tour (Demo Account) -->
+  <div id="tour-overlay" class="tour-overlay" hidden>
+    <div id="tour-backdrop-top" class="tour-backdrop-pane" aria-hidden="true"></div>
+    <div id="tour-backdrop-right" class="tour-backdrop-pane" aria-hidden="true"></div>
+    <div id="tour-backdrop-bottom" class="tour-backdrop-pane" aria-hidden="true"></div>
+    <div id="tour-backdrop-left" class="tour-backdrop-pane" aria-hidden="true"></div>
+    <div id="tour-spotlight" class="tour-spotlight" aria-hidden="true"></div>
+    <div id="tour-popover" class="tour-popover" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body" tabindex="-1">
+      <div class="tour-popover-head">
+        <span id="tour-progress" class="tour-progress">Step 1 of 8</span>
+        <button type="button" id="btn-tour-skip" class="tour-skip-btn">Skip Tour</button>
+      </div>
+      <h2 id="tour-title" class="tour-title">Walkthrough</h2>
+      <p id="tour-body" class="tour-body"></p>
+      <p id="tour-interactive-hint" class="tour-interactive-hint" hidden>Try clicking the highlighted button above right now.</p>
+      <div class="tour-popover-actions">
+        <button type="button" id="btn-tour-back" class="btn btn-secondary btn-sm">Back</button>
+        <button type="button" id="btn-tour-next" class="btn btn-primary btn-sm">Next</button>
+      </div>
     </div>
   </div>
 

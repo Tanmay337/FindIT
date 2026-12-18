@@ -21,6 +21,7 @@ const {
   requireAuthenticatedUser,
   isListingModerator,
   requireListingModerator,
+  isDemoAccount,
   sendError,
 } = require('../../../lib/api-utils');
 
@@ -198,6 +199,13 @@ module.exports = async function (req, res) {
         return res.status(400).json({
           success: false,
           error: 'The moderator account cannot be deleted.',
+        });
+      }
+
+      if (isDemoAccount(user)) {
+        return res.status(400).json({
+          success: false,
+          error: 'The demo account cannot be deleted.',
         });
       }
 

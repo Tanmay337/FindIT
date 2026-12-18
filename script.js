@@ -33,6 +33,22 @@
   /* ------------------------------------------------------------------------
      Demonstration Personas & Seed Data
      ------------------------------------------------------------------------ */
+  const DEMO_ACCOUNT_ID = "USR-DEMO-123456789";
+  const DEMO_ACCOUNT_STUDENT_ID = "123456789";
+  const DEMO_ACCOUNT_PASSWORD = "123456789";
+  const DEMO_TOUR_STORAGE_KEY = "findit_demo_tour_done_v1";
+
+  const DEMO_ACCOUNT_USER = {
+    id: DEMO_ACCOUNT_ID,
+    name: "Demo Student",
+    shortName: "Demo",
+    initials: "DS",
+    studentId: DEMO_ACCOUNT_STUDENT_ID,
+    department: "Campus Demo Tour",
+    email: "",
+    localPassword: DEMO_ACCOUNT_PASSWORD
+  };
+
   const DEMO_USERS = [
     {
       id: "USR-101",
@@ -60,8 +76,16 @@
       studentId: "MAINS-43712",
       department: "B.Tech Mechanical Engineering",
       email: "arjun.mehta@campus.edu"
-    }
+    },
+    DEMO_ACCOUNT_USER
   ];
+
+  function isDemoAccount(user) {
+    if (!user) return false;
+    const id = String(user.id || "").trim().toUpperCase();
+    const studentId = String(user.studentId || user.student_id || "").trim();
+    return id === DEMO_ACCOUNT_ID || studentId === DEMO_ACCOUNT_STUDENT_ID;
+  }
 
   function createSeedState() {
     return {
@@ -674,6 +698,7 @@
     ui.previousView = "home";
     navigateTo("home");
     await hydrateFromBackend();
+    maybeStartDemoTour(user);
   }
 
   function setSignupRosterHint(message, tone = "neutral") {
@@ -917,9 +942,12 @@
 
       // Offline fallback when running without HTTP backend
       const normalizedIdentifier = studentId.toLowerCase();
-      const matched = getUsersList().find(
+      let matched = getUsersList().find(
         (u) => String(u.studentId || "").toLowerCase() === normalizedIdentifier
       );
+      if (!matched && studentId === DEMO_ACCOUNT_STUDENT_ID) {
+        matched = DEMO_ACCOUNT_USER;
+      }
       const expectedPwd = (matched && matched.localPassword) || "campus123";
       if (!matched || password !== expectedPwd) {
         throw new Error("Invalid MAINS ID or password.");
@@ -931,6 +959,48 @@
       setAuthError("auth-signin-error", err.message || "Sign in failed.");
     } finally {
       if (submitBtn) submitBtn.disabled = false;
+    }
+  }
+
+  async function handleDemoLogin() {
+    const demoBtn = document.getElementById("btn-demo-login");
+    const demoLabel = document.getElementById("btn-demo-login-label");
+    const originalLabel = demoLabel ? demoLabel.textContent : "Try Demo Account — 1-Click Tour";
+
+    if (typeof setSignInMode === "function") {
+      setSignInMode("password");
+    }
+    setAuthError("auth-signin-error", "");
+
+    if (demoBtn) demoBtn.disabled = true;
+    if (demoLabel) demoLabel.textContent = "Signing in...";
+
+    try {
+      const isHttp =
+        window.location &&
+        (window.location.protocol === "http:" || window.location.protocol === "https:");
+      const api = getApiClient();
+
+      if (isHttp && api && api.login) {
+        const authData = await api.login(DEMO_ACCOUNT_STUDENT_ID, DEMO_ACCOUNT_PASSWORD);
+        if (!authData || !authData.user) {
+          throw new Error("Could not sign in to the demo account.");
+        }
+        backendConnected = true;
+        clearDemoTourDismissed();
+        await completeAuthLogin(authData.user, authData.token);
+        showToast("Welcome to FindIt Demo! Launching guided tour...", "success");
+        return;
+      }
+
+      clearDemoTourDismissed();
+      await completeAuthLogin(DEMO_ACCOUNT_USER, "local_offline_token");
+      showToast("Signed in as Demo Student (Offline Demo).", "success");
+    } catch (err) {
+      setAuthError("auth-signin-error", err.message || "Demo sign in failed.");
+    } finally {
+      if (demoBtn) demoBtn.disabled = false;
+      if (demoLabel) demoLabel.textContent = originalLabel;
     }
   }
 
@@ -1029,12 +1099,17 @@
   }
 
   function handleLogout() {
+    if (tourState.active) {
+      endDemoTour({ persistDismiss: false });
+    }
     openConfirmModal({
       title: "Log Out?",
       message: "Are you sure you want to log out?",
       confirmLabel: "Log Out",
       danger: true,
       onConfirm: () => {
+        endDemoTour({ persistDismiss: false });
+        clearDemoTourDismissed();
         clearAuthSession();
         const api = getApiClient();
         if (api && api.logout) {
@@ -3645,6 +3720,8 @@
     if (editName) editName.value = user.name || "";
     if (editDept) editDept.value = user.department || "";
     if (editEmail) editEmail.value = user.email || "";
+    const tourSection = document.getElementById("profile-tour-section");
+    if (tourSection) tourSection.hidden = !isDemoAccount(user);
     setFieldError(null, "err-profile-edit", "");
     setFieldError(null, "err-profile-password", "");
   }
@@ -4242,6 +4319,11 @@
 
     if (canRemoveListings(targetUser) || targetUser.id === moderator.id) {
       showToast("The moderator account cannot be deleted.", "warning");
+      return;
+    }
+
+    if (isDemoAccount(targetUser)) {
+      showToast("The demo account cannot be deleted.", "warning");
       return;
     }
 
@@ -4856,6 +4938,16 @@
     if (signInForm) signInForm.addEventListener("submit", handleSignInSubmit);
     const signInOtpForm = document.getElementById("signin-otp-form");
     if (signInOtpForm) signInOtpForm.addEventListener("submit", handleSignInOtpSubmit);
+    const demoLoginBtn = document.getElementById("btn-demo-login");
+    if (demoLoginBtn) demoLoginBtn.addEventListener("click", handleDemoLogin);
+    const replayTourBtn = document.getElementById("btn-replay-tour");
+    if (replayTourBtn) {
+      replayTourBtn.addEventListener("click", () => {
+        if (!isDemoAccount(getCurrentUser())) return;
+        startDemoTour({ force: true });
+      });
+    }
+    bindDemoTourEvents();
     const signUpForm = document.getElementById("signup-form");
     if (signUpForm) signUpForm.addEventListener("submit", handleSignUpSubmit);
     const signUpStudentIdInput = document.getElementById("signup-student-id");
@@ -5241,6 +5333,10 @@
 
     // Escape key closes overlays/modals
     document.addEventListener("keydown", (event) => {
+      if (tourState.active) {
+        handleDemoTourKeydown(event);
+        return;
+      }
       if (event.key !== "Escape") return;
       const landingMenu = document.getElementById("landing-mobile-menu");
       const editModal = document.getElementById("edit-item-modal");
@@ -5332,6 +5428,450 @@
     } else {
       recordPageView("home");
     }
+
+    maybeStartDemoTour(getCurrentUser());
+  }
+
+  /* ------------------------------------------------------------------------
+     Interactive Spotlight Walkthrough Tour (Demo Account Only)
+     ------------------------------------------------------------------------ */
+  const DEMO_TOUR_STEPS = [
+    {
+      title: "Dark / Light Theme",
+      body: "Switch between FindIt's aged vellum light mode and obsidian dark mode anytime from the top bar.",
+      selectors: ["#btn-topbar-theme-toggle"],
+      sidebar: false,
+      interactive: true,
+      hint: "Try clicking the theme button above right now to preview both modes."
+    },
+    {
+      title: "Browse Items & Lost Alerts",
+      body: "Filter active found listings and lost alerts by category, campus zone, custody status, and keyword search.",
+      selectors: ["#app-sidebar [data-nav='browse']", "[data-nav='browse']"],
+      sidebar: true
+    },
+    {
+      title: "Report Found or Lost Item",
+      body: "Log a found item with a secret ownership verification question, or post a lost alert for automatic matching.",
+      selectors: [".topbar-report-btn", "#app-sidebar [data-nav='report']"],
+      sidebar: false
+    },
+    {
+      title: "My Reports & Handover Code Check",
+      body: "Review incoming claims, update custody details, and enter the owner's 6-digit handover code to mark an item recovered.",
+      selectors: ["#app-sidebar [data-nav='my-reports']"],
+      sidebar: true
+    },
+    {
+      title: "My Claims & Your Handover Code",
+      body: "Track claim status, withdraw pending claims, and view your secret 6-digit code once a finder approves your claim.",
+      selectors: ["#app-sidebar [data-nav='my-claims']", "[data-nav='my-claims']"],
+      sidebar: true
+    },
+    {
+      title: "Notifications",
+      body: "Check real-time alerts for new claims, approvals, rejections, and lost-and-found matches.",
+      selectors: ["#btn-notifications"],
+      sidebar: false
+    },
+    {
+      title: "Profile & Account Settings",
+      body: "Update your profile details, change your password, switch themes, or replay this walkthrough anytime.",
+      selectors: [".topbar-user-btn", "#app-sidebar [data-nav='profile']"],
+      sidebar: false
+    },
+    {
+      title: "Log Out",
+      body: "Sign out cleanly with a confirmation prompt whenever you want to return to the Student Portal.",
+      selectors: ["#btn-topbar-logout", "#btn-sidebar-logout"],
+      sidebar: false
+    }
+  ];
+
+  const tourState = {
+    active: false,
+    stepIndex: 0,
+    lastFocused: null,
+    repositionRaf: null,
+    repositionTimer: null,
+    sidebarOpenedByTour: false
+  };
+
+  function isDemoTourDismissed() {
+    try {
+      return window.sessionStorage.getItem(DEMO_TOUR_STORAGE_KEY) === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function markDemoTourDismissed() {
+    try {
+      window.sessionStorage.setItem(DEMO_TOUR_STORAGE_KEY, "1");
+    } catch (e) {}
+  }
+
+  function clearDemoTourDismissed() {
+    try {
+      window.sessionStorage.removeItem(DEMO_TOUR_STORAGE_KEY);
+    } catch (e) {}
+  }
+
+  function isCompactViewport() {
+    return window.innerWidth <= 1024;
+  }
+
+  function isTourElementVisible(el) {
+    if (!el || el.hidden) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) {
+      return false;
+    }
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function findVisibleTourTarget(step) {
+    if (!step || !Array.isArray(step.selectors)) return null;
+    for (let i = 0; i < step.selectors.length; i++) {
+      const el = document.querySelector(step.selectors[i]);
+      if (isTourElementVisible(el)) return el;
+    }
+    return null;
+  }
+
+  function setTourSidebarForStep(needsSidebar) {
+    const sidebar = document.getElementById("app-sidebar");
+    if (!sidebar) return;
+    if (!isCompactViewport()) return;
+
+    if (needsSidebar && !sidebar.classList.contains("is-open")) {
+      openSidebar();
+      tourState.sidebarOpenedByTour = true;
+    } else if (!needsSidebar && tourState.sidebarOpenedByTour && sidebar.classList.contains("is-open")) {
+      closeSidebar();
+      tourState.sidebarOpenedByTour = false;
+    }
+  }
+
+  function positionDemoTour(targetEl) {
+    const overlay = document.getElementById("tour-overlay");
+    const topPane = document.getElementById("tour-backdrop-top");
+    const rightPane = document.getElementById("tour-backdrop-right");
+    const bottomPane = document.getElementById("tour-backdrop-bottom");
+    const leftPane = document.getElementById("tour-backdrop-left");
+    const spotlight = document.getElementById("tour-spotlight");
+    const popover = document.getElementById("tour-popover");
+    if (!overlay || overlay.hidden || !popover || !spotlight) return;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pad = 6;
+
+    if (!targetEl || !isTourElementVisible(targetEl)) {
+      spotlight.style.display = "none";
+      topPane.style.cssText = "top:0;left:0;width:100vw;height:100vh;";
+      rightPane.style.cssText = "display:none;";
+      bottomPane.style.cssText = "display:none;";
+      leftPane.style.cssText = "display:none;";
+      const popRect = popover.getBoundingClientRect();
+      popover.style.left = `${Math.max(12, Math.round((vw - popRect.width) / 2))}px`;
+      popover.style.top = `${Math.max(12, Math.round((vh - popRect.height) / 2))}px`;
+      return;
+    }
+
+    const r = targetEl.getBoundingClientRect();
+    const x1 = Math.max(0, Math.round(r.left - pad));
+    const y1 = Math.max(0, Math.round(r.top - pad));
+    const x2 = Math.min(vw, Math.round(r.right + pad));
+    const y2 = Math.min(vh, Math.round(r.bottom + pad));
+    const cutW = Math.max(0, x2 - x1);
+    const cutH = Math.max(0, y2 - y1);
+
+    spotlight.style.display = "block";
+    spotlight.style.top = `${y1}px`;
+    spotlight.style.left = `${x1}px`;
+    spotlight.style.width = `${cutW}px`;
+    spotlight.style.height = `${cutH}px`;
+
+    topPane.style.display = "block";
+    topPane.style.top = "0px";
+    topPane.style.left = "0px";
+    topPane.style.width = `${vw}px`;
+    topPane.style.height = `${y1}px`;
+
+    bottomPane.style.display = "block";
+    bottomPane.style.top = `${y2}px`;
+    bottomPane.style.left = "0px";
+    bottomPane.style.width = `${vw}px`;
+    bottomPane.style.height = `${Math.max(0, vh - y2)}px`;
+
+    leftPane.style.display = "block";
+    leftPane.style.top = `${y1}px`;
+    leftPane.style.left = "0px";
+    leftPane.style.width = `${x1}px`;
+    leftPane.style.height = `${cutH}px`;
+
+    rightPane.style.display = "block";
+    rightPane.style.top = `${y1}px`;
+    rightPane.style.left = `${x2}px`;
+    rightPane.style.width = `${Math.max(0, vw - x2)}px`;
+    rightPane.style.height = `${cutH}px`;
+
+    const gap = 14;
+    const margin = 12;
+    const popRect = popover.getBoundingClientRect();
+    const popW = popRect.width || 320;
+    const popH = popRect.height || 180;
+
+    let top = y2 + gap;
+    let left = x1;
+
+    if (isCompactViewport() && y1 > 100 && r.left < 280 && r.width > 120) {
+      top = y2 + gap;
+      if (top + popH + margin > vh) {
+        top = y1 - popH - gap;
+      }
+      left = Math.round((vw - popW) / 2);
+    } else if (x1 < 280 && x2 + gap + popW + margin <= vw) {
+      left = x2 + gap;
+      top = y1 - 6;
+    } else if (y2 + gap + popH + margin <= vh) {
+      top = y2 + gap;
+      left = x1 + cutW / 2 - popW / 2;
+    } else if (y1 - gap - popH >= margin) {
+      top = y1 - gap - popH;
+      left = x1 + cutW / 2 - popW / 2;
+    } else {
+      top = Math.round((vh - popH) / 2);
+      left = Math.round((vw - popW) / 2);
+    }
+
+    left = Math.max(margin, Math.min(vw - popW - margin, Math.round(left)));
+    top = Math.max(margin, Math.min(vh - popH - margin, Math.round(top)));
+
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
+  }
+
+  function scheduleTourReposition() {
+    if (!tourState.active) return;
+    if (tourState.repositionRaf) {
+      window.cancelAnimationFrame(tourState.repositionRaf);
+    }
+    tourState.repositionRaf = window.requestAnimationFrame(() => {
+      tourState.repositionRaf = null;
+      const step = DEMO_TOUR_STEPS[tourState.stepIndex];
+      const targetEl = findVisibleTourTarget(step);
+      positionDemoTour(targetEl);
+    });
+  }
+
+  function renderDemoTourStep(direction = 1) {
+    if (!tourState.active) return;
+    const overlay = document.getElementById("tour-overlay");
+    const progressEl = document.getElementById("tour-progress");
+    const titleEl = document.getElementById("tour-title");
+    const bodyEl = document.getElementById("tour-body");
+    const hintEl = document.getElementById("tour-interactive-hint");
+    const backBtn = document.getElementById("btn-tour-back");
+    const nextBtn = document.getElementById("btn-tour-next");
+    if (!overlay || !progressEl || !titleEl || !bodyEl || !backBtn || !nextBtn) return;
+
+    const total = DEMO_TOUR_STEPS.length;
+    if (tourState.stepIndex < 0) tourState.stepIndex = 0;
+    if (tourState.stepIndex >= total) {
+      endDemoTour({ persistDismiss: true });
+      return;
+    }
+
+    const step = DEMO_TOUR_STEPS[tourState.stepIndex];
+    setTourSidebarForStep(Boolean(step.sidebar));
+
+    const tryPosition = () => {
+      if (!tourState.active) return;
+      const targetEl = findVisibleTourTarget(step);
+      if (!targetEl) {
+        const nextIdx = tourState.stepIndex + (direction >= 0 ? 1 : -1);
+        if (nextIdx >= 0 && nextIdx < total) {
+          tourState.stepIndex = nextIdx;
+          renderDemoTourStep(direction);
+          return;
+        }
+      }
+
+      progressEl.textContent = `Step ${tourState.stepIndex + 1} of ${total}`;
+      titleEl.textContent = step.title;
+      bodyEl.textContent = step.body;
+      if (hintEl) {
+        if (step.interactive && step.hint) {
+          hintEl.textContent = step.hint;
+          hintEl.hidden = false;
+        } else {
+          hintEl.hidden = true;
+        }
+      }
+
+      backBtn.disabled = tourState.stepIndex === 0;
+      nextBtn.textContent = tourState.stepIndex === total - 1 ? "Finish" : "Next";
+
+      if (targetEl && typeof targetEl.scrollIntoView === "function") {
+        const rect = targetEl.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+          targetEl.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+        }
+      }
+
+      overlay.hidden = false;
+      positionDemoTour(targetEl);
+    };
+
+    if (tourState.repositionTimer) {
+      window.clearTimeout(tourState.repositionTimer);
+      tourState.repositionTimer = null;
+    }
+
+    if (isCompactViewport() && step.sidebar) {
+      tourState.repositionTimer = window.setTimeout(tryPosition, 240);
+    } else {
+      tryPosition();
+    }
+  }
+
+  function startDemoTour(options = {}) {
+    const { force = false } = options;
+    const appShell = document.getElementById("app-shell");
+    const overlay = document.getElementById("tour-overlay");
+    const popover = document.getElementById("tour-popover");
+    if (!overlay || !appShell || appShell.hidden) return;
+    if (!force && isDemoTourDismissed()) return;
+
+    tourState.lastFocused = document.activeElement;
+    tourState.active = true;
+    tourState.stepIndex = 0;
+    tourState.sidebarOpenedByTour = false;
+    overlay.hidden = false;
+
+    renderDemoTourStep(1);
+
+    if (popover) {
+      window.setTimeout(() => {
+        if (tourState.active) popover.focus({ preventScroll: true });
+      }, 60);
+    }
+  }
+
+  function endDemoTour(options = {}) {
+    const { persistDismiss = true } = options;
+    const overlay = document.getElementById("tour-overlay");
+    if (tourState.repositionRaf) {
+      window.cancelAnimationFrame(tourState.repositionRaf);
+      tourState.repositionRaf = null;
+    }
+    if (tourState.repositionTimer) {
+      window.clearTimeout(tourState.repositionTimer);
+      tourState.repositionTimer = null;
+    }
+
+    const wasActive = tourState.active;
+    tourState.active = false;
+
+    if (overlay) overlay.hidden = true;
+    if (persistDismiss) {
+      markDemoTourDismissed();
+    }
+
+    if (tourState.sidebarOpenedByTour) {
+      const sidebar = document.getElementById("app-sidebar");
+      if (sidebar && sidebar.classList.contains("is-open")) {
+        closeSidebar();
+      }
+      tourState.sidebarOpenedByTour = false;
+    }
+
+    if (wasActive && tourState.lastFocused && typeof tourState.lastFocused.focus === "function") {
+      try {
+        tourState.lastFocused.focus({ preventScroll: true });
+      } catch (e) {}
+    }
+    tourState.lastFocused = null;
+  }
+
+  function maybeStartDemoTour(user) {
+    if (!isDemoAccount(user)) return;
+    if (isDemoTourDismissed()) return;
+    window.setTimeout(() => {
+      if (!tourState.active && isDemoAccount(getCurrentUser()) && !isDemoTourDismissed()) {
+        startDemoTour({ force: false });
+      }
+    }, 180);
+  }
+
+  function handleDemoTourKeydown(event) {
+    if (!tourState.active) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      endDemoTour({ persistDismiss: true });
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      if (tourState.stepIndex >= DEMO_TOUR_STEPS.length - 1) {
+        endDemoTour({ persistDismiss: true });
+      } else {
+        tourState.stepIndex += 1;
+        renderDemoTourStep(1);
+      }
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      if (tourState.stepIndex > 0) {
+        tourState.stepIndex -= 1;
+        renderDemoTourStep(-1);
+      }
+    } else if (event.key === "Enter") {
+      const active = document.activeElement;
+      const isControl =
+        active &&
+        (active.tagName === "BUTTON" || active.tagName === "A" || active.tagName === "INPUT");
+      if (!isControl) {
+        event.preventDefault();
+        if (tourState.stepIndex >= DEMO_TOUR_STEPS.length - 1) {
+          endDemoTour({ persistDismiss: true });
+        } else {
+          tourState.stepIndex += 1;
+          renderDemoTourStep(1);
+        }
+      }
+    }
+  }
+
+  function bindDemoTourEvents() {
+    const skipBtn = document.getElementById("btn-tour-skip");
+    const backBtn = document.getElementById("btn-tour-back");
+    const nextBtn = document.getElementById("btn-tour-next");
+
+    if (skipBtn) {
+      skipBtn.addEventListener("click", () => endDemoTour({ persistDismiss: true }));
+    }
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        if (tourState.stepIndex > 0) {
+          tourState.stepIndex -= 1;
+          renderDemoTourStep(-1);
+        }
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        if (tourState.stepIndex >= DEMO_TOUR_STEPS.length - 1) {
+          endDemoTour({ persistDismiss: true });
+        } else {
+          tourState.stepIndex += 1;
+          renderDemoTourStep(1);
+        }
+      });
+    }
+
+    window.addEventListener("resize", scheduleTourReposition);
+    window.addEventListener("scroll", scheduleTourReposition, { passive: true, capture: true });
   }
 
   if (document.readyState === "loading") {
