@@ -26,7 +26,6 @@
     "my-reports": "My Reports",
     "my-claims": "My Claims",
     profile: "Profile & Account",
-    "traffic-dashboard": "Traffic Dashboard",
     "mod-users": "Campus Users Directory"
   };
 
@@ -1592,7 +1591,7 @@
     const targetViewEl = document.getElementById(`view-${viewName}`);
     if (!targetViewEl) return;
 
-    const primaryViews = ["home", "browse", "report", "my-reports", "my-claims", "profile", "traffic-dashboard", "mod-users"];
+    const primaryViews = ["home", "browse", "report", "my-reports", "my-claims", "profile", "mod-users"];
     if (primaryViews.includes(ui.activeView) && ui.activeView !== viewName) {
       ui.previousView = ui.activeView;
     }
@@ -1685,9 +1684,6 @@
         break;
       case "profile":
         renderProfileView();
-        break;
-      case "traffic-dashboard":
-        renderTrafficDashboard();
         break;
       case "mod-users":
         renderModUsersView();
@@ -4039,95 +4035,6 @@
     });
   }
 
-  /* ------------------------------------------------------------------------
-     VIEW 10: Traffic Dashboard
-     ------------------------------------------------------------------------ */
-  async function renderTrafficDashboard() {
-    const api = getApiClient();
-    let stats = {
-      totalReports: state.items.length,
-      activeListings: state.items.filter((i) => i.status === "active").length,
-      todayViews: 0,
-      currentVisitors: 0,
-      monthlyViews: 0,
-      topPages: [],
-      hourlyTraffic: [],
-      todayClaims: 0,
-      todayRecovered: 0,
-      recoveredMonth: state.items.filter((i) => i.status === "recovered").length
-    };
-
-    if (api && api.fetchTrafficStats) {
-      try {
-        const response = await api.fetchTrafficStats();
-        if (response && response.success && response.data) {
-          stats = {
-            ...stats,
-            ...response.data
-          };
-        }
-      } catch (e) {
-        console.log("Traffic API fetch failed, using local stats:", e);
-      }
-    }
-
-    document.getElementById("stat-today-views").textContent = formatNumber(stats.todayViews);
-    document.getElementById("traffic-active-reports").textContent = formatNumber(stats.activeListings);
-    document.getElementById("traffic-recovered-today").textContent = formatNumber(stats.todayRecovered);
-    document.getElementById("traffic-current-visitors").textContent = formatNumber(stats.currentVisitors);
-    document.getElementById("traffic-monthly-views").textContent = formatNumber(stats.monthlyViews);
-    document.getElementById("traffic-claims-today").textContent = formatNumber(stats.todayClaims);
-    document.getElementById("traffic-recovered-month").textContent = formatNumber(stats.recoveredMonth);
-
-    const topPagesBody = document.getElementById("traffic-top-pages-body");
-    if (stats.topPages && stats.topPages.length > 0) {
-      topPagesBody.innerHTML = stats.topPages
-        .map((page) => {
-          const views = Number(page.views) || 0;
-          const percentage =
-            stats.todayViews > 0 ? ((views / stats.todayViews) * 100).toFixed(1) : "0.0";
-          return `
-            <tr>
-              <td>${escapeHtml(page.page)}</td>
-              <td>${formatNumber(views)}</td>
-              <td>${percentage}%</td>
-            </tr>
-          `;
-        })
-        .join("");
-    } else {
-      topPagesBody.innerHTML = '<tr><td colspan="3">No traffic data recorded today yet.</td></tr>';
-    }
-
-    const chartEl = document.getElementById("traffic-chart");
-    if (chartEl) {
-      if (stats.hourlyTraffic && stats.hourlyTraffic.length > 0) {
-        const maxViews = Math.max(...stats.hourlyTraffic.map((h) => Number(h.views) || 0), 1);
-        chartEl.innerHTML = `
-          <div class="traffic-bars">
-            ${stats.hourlyTraffic
-              .map((entry) => {
-                const count = Number(entry.views) || 0;
-                const heightPct = Math.max(Math.round((count / maxViews) * 100), 6);
-                const hourLabel = `${String(entry.hour).padStart(2, "0")}:00`;
-                return `
-                  <div class="traffic-bar-col" title="${escapeHtml(hourLabel)} — ${count} views">
-                    <span class="traffic-bar-count">${count}</span>
-                    <div class="traffic-bar-track">
-                      <div class="traffic-bar-fill" style="height: ${heightPct}%"></div>
-                    </div>
-                    <span class="traffic-bar-label">${escapeHtml(hourLabel)}</span>
-                  </div>
-                `;
-              })
-              .join("")}
-          </div>
-        `;
-      } else {
-        chartEl.innerHTML = '<div class="chart-placeholder">No hourly traffic data in the last 24 hours.</div>';
-      }
-    }
-  }
 
   function formatNumber(num) {
     if (num === null || num === undefined) return "--";
@@ -4606,6 +4513,7 @@
     if (landingScreen) landingScreen.hidden = false;
 
     renderLandingStats();
+    recordPageView("landing");
     renderLandingPreview();
   }
 

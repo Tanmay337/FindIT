@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="FindIt Live Product Dashboard — Public analytics for campus traffic, reports, claims, and rescued items from launch to today." />
+  <meta name="theme-color" content="#8b1e2b" />
+  <title>FindIt — Live Product Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Grenze+Gotisch:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <!-- Top Editorial Masthead -->
+    <header class="masthead">
+      <div class="masthead-left">
+        <a href="https://find-itt.vercel.app" target="_blank" rel="noopener noreferrer" class="brand-lockup" title="Open FindIt main app">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+              <circle cx="13" cy="13" r="8.5" stroke="currentColor" stroke-width="2.2"></circle>
+              <line x1="19.2" y1="19.2" x2="25" y2="25" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></line>
+              <circle cx="13" cy="13" r="3" fill="currentColor"></circle>
+            </svg>
+          </span>
+          <span class="brand-wordmark">FindIt</span>
+        </a>
+        <span class="masthead-divider" aria-hidden="true"></span>
+        <div class="masthead-title-group">
+          <span class="eyebrow">Public Product Analytics</span>
+          <div class="status-meta-row">
+            <span id="live-status-pill" class="pill pill-live">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="live-status-text">Connecting...</span>
+            </span>
+            <span id="launch-span-pill" class="pill pill-muted">Launch &rarr; Today</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="masthead-actions">
+        <label class="toggle-chip" title="Automatically refresh every 60 seconds">
+          <input type="checkbox" id="auto-refresh-toggle" checked />
+          <span>Auto 60s</span>
+        </label>
+        <button type="button" id="btn-refresh" class="btn btn-secondary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          <span>Refresh</span>
+        </button>
+        <button type="button" id="btn-export-csv" class="btn btn-secondary" title="Export summary & daily metrics as CSV">Export CSV</button>
+        <button type="button" id="btn-export-json" class="btn btn-secondary" title="Export raw analytics JSON snapshot">JSON</button>
+        <button type="button" id="btn-theme-toggle" class="icon-btn" aria-label="Toggle dark mode" title="Toggle theme">
+          <svg id="theme-icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <svg id="theme-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" hidden>
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+        </button>
+        <a href="https://find-itt.vercel.app" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          Open FindIt &#8599;
+        </a>
+      </div>
+    </header>
+
+    <!-- Error / Offline Banner -->
+    <div id="error-banner" class="alert-banner" role="alert" hidden>
+      <div class="alert-banner-body">
+        <strong>Unable to reach the FindIt analytics API.</strong>
+        <span id="error-banner-detail">Check your connection or verify the API endpoint is deployed.</span>
+      </div>
+      <button type="button" id="btn-retry" class="btn btn-secondary btn-sm">Retry</button>
+    </div>
+
+    <main class="dashboard-main">
+      <!-- Hero Title & Intro -->
+      <section class="hero-intro">
+        <div>
+          <h1 class="hero-heading">Campus Product Ledger</h1>
+          <p class="hero-subtitle">
+            Live, open-access telemetry for FindIt &mdash; tracking every view since launch, complaints registered, items found &amp; rescued, and campus adoption with zero login required.
+          </p>
+        </div>
+        <div class="hero-sync-meta">
+          <span class="meta-label">Last Synced</span>
+          <strong id="last-synced-time">--</strong>
+        </div>
+      </section>
+
+      <!-- Primary KPI Strip (6 Cards) -->
+      <section class="kpi-grid" aria-label="Core product metrics">
+        <article class="kpi-card kpi-card-featured">
+          <div class="kpi-top">
+            <span class="kpi-label">All-Time Views (Launch &rarr; Today)</span>
+            <span class="kpi-badge kpi-badge-crimson" id="kpi-live-visitors-badge">0 live</span>
+          </div>
+          <div class="kpi-value" id="kpi-total-views">--</div>
+          <div class="kpi-sub-row">
+            <span>Today: <strong id="kpi-views-today">--</strong></span>
+            <span>7d: <strong id="kpi-views-7d">--</strong></span>
+            <span>30d: <strong id="kpi-views-30d">--</strong></span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Complaints &amp; Reports Registered</span>
+            <span class="kpi-badge kpi-badge-gold" id="kpi-reports-today-badge">+0 today</span>
+          </div>
+          <div class="kpi-value" id="kpi-total-reports">--</div>
+          <div class="kpi-sub-row">
+            <span>Found: <strong id="kpi-found-reports">--</strong></span>
+            <span>Lost Alerts: <strong id="kpi-lost-alerts">--</strong></span>
+            <span>7d: <strong id="kpi-reports-7d">--</strong></span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Items Found &amp; Rescued</span>
+            <span class="kpi-badge kpi-badge-green" id="kpi-recovery-rate-badge">0% rate</span>
+          </div>
+          <div class="kpi-value" id="kpi-recovered-total">--</div>
+          <div class="kpi-sub-row">
+            <span>Today: <strong id="kpi-recovered-today">--</strong></span>
+            <span>7d: <strong id="kpi-recovered-7d">--</strong></span>
+            <span>30d: <strong id="kpi-recovered-30d">--</strong></span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Active Open Listings</span>
+            <span class="kpi-badge kpi-badge-neutral">Awaiting match</span>
+          </div>
+          <div class="kpi-value" id="kpi-active-listings">--</div>
+          <div class="kpi-sub-row">
+            <span>Active Found: <strong id="kpi-active-found">--</strong></span>
+            <span>Active Lost: <strong id="kpi-active-lost">--</strong></span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Claims Processed</span>
+            <span class="kpi-badge kpi-badge-blue" id="kpi-approval-rate-badge">0% approved</span>
+          </div>
+          <div class="kpi-value" id="kpi-total-claims">--</div>
+          <div class="kpi-sub-row">
+            <span>Pending: <strong id="kpi-pending-claims">--</strong></span>
+            <span>Approved: <strong id="kpi-approved-claims">--</strong></span>
+            <span>Today: <strong id="kpi-claims-today">--</strong></span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Registered Campus Users</span>
+            <span class="kpi-badge kpi-badge-gold" id="kpi-roster-pct-badge">0% roster</span>
+          </div>
+          <div class="kpi-value" id="kpi-total-users">--</div>
+          <div class="kpi-sub-row">
+            <span>Roster: <strong id="kpi-roster-claimed">--</strong></span>
+            <span>Reporters: <strong id="kpi-active-reporters">--</strong></span>
+            <span>+7d: <strong id="kpi-new-users-7d">--</strong></span>
+          </div>
+        </article>
+      </section>
+
+      <!-- Views From Launch Till Today (Full-Width Hero Chart) -->
+      <section class="panel panel-full" aria-labelledby="views-chart-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="views-chart-heading" class="panel-title">Views From Launch Till Today</h2>
+            <p class="panel-subtitle">Complete page-view history migrated from FindIt&rsquo;s live database.</p>
+          </div>
+          <div class="chart-controls">
+            <div class="segmented-control" role="group" aria-label="Time range">
+              <button type="button" class="seg-btn is-active" data-views-range="all">All Time</button>
+              <button type="button" class="seg-btn" data-views-range="30">30 Days</button>
+              <button type="button" class="seg-btn" data-views-range="7">7 Days</button>
+            </div>
+            <div class="segmented-control" role="group" aria-label="Display mode">
+              <button type="button" class="seg-btn is-active" data-views-mode="daily">Daily</button>
+              <button type="button" class="seg-btn" data-views-mode="cumulative">Cumulative</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-summary-strip">
+          <div class="mini-stat">
+            <span class="mini-label">First Logged View</span>
+            <strong id="meta-first-view">--</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label">Avg Views / Day</span>
+            <strong id="meta-avg-daily-views">--</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label">Peak Traffic Day</span>
+            <strong id="meta-peak-day">--</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label">Unique Viewers</span>
+            <strong id="meta-unique-viewers">--</strong>
+          </div>
+        </div>
+
+        <div class="chart-stage" id="views-timeline-chart">
+          <div class="chart-empty">Loading views timeline...</div>
+        </div>
+      </section>
+
+      <!-- Row 1: Reports vs Recoveries + 24h Traffic -->
+      <section class="panel-grid-2">
+        <article class="panel" aria-labelledby="activity-chart-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="activity-chart-heading" class="panel-title">Reports vs. Rescued Items</h2>
+              <p class="panel-subtitle">Daily registered complaints compared against successful recoveries.</p>
+            </div>
+            <div class="callout-pill">
+              <span>Avg Rescue Time</span>
+              <strong id="meta-avg-recovery-time">--</strong>
+            </div>
+          </div>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="legend-swatch swatch-crimson"></span>Registered</span>
+            <span class="legend-item"><span class="legend-swatch swatch-green"></span>Rescued</span>
+          </div>
+          <div class="chart-stage chart-stage-sm" id="activity-timeline-chart">
+            <div class="chart-empty">Loading reports &amp; recoveries...</div>
+          </div>
+        </article>
+
+        <article class="panel" aria-labelledby="hourly-chart-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="hourly-chart-heading" class="panel-title">24-Hour Traffic Rhythm</h2>
+              <p class="panel-subtitle">Hourly page-view distribution over the last 24 hours.</p>
+            </div>
+            <div class="callout-pill">
+              <span>Peak Hour</span>
+              <strong id="meta-peak-hour">--</strong>
+            </div>
+          </div>
+          <div class="chart-stage chart-stage-sm" id="hourly-traffic-chart">
+            <div class="chart-empty">Loading hourly traffic...</div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Row 2: Claims Funnel + Custody Distribution -->
+      <section class="panel-grid-2">
+        <article class="panel" aria-labelledby="claims-funnel-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="claims-funnel-heading" class="panel-title">Claims Verification Funnel</h2>
+              <p class="panel-subtitle">Ownership verification outcomes across all submitted claims.</p>
+            </div>
+          </div>
+
+          <div class="stacked-bar-wrap" id="claims-stacked-bar" aria-label="Claims breakdown bar">
+            <div class="stacked-bar-empty">No claims submitted yet.</div>
+          </div>
+
+          <div class="funnel-metrics-grid">
+            <div class="funnel-tile">
+              <span class="funnel-dot dot-green"></span>
+              <div>
+                <span class="mini-label">Approved</span>
+                <strong id="funnel-approved">--</strong>
+              </div>
+            </div>
+            <div class="funnel-tile">
+              <span class="funnel-dot dot-gold"></span>
+              <div>
+                <span class="mini-label">Pending Review</span>
+                <strong id="funnel-pending">--</strong>
+              </div>
+            </div>
+            <div class="funnel-tile">
+              <span class="funnel-dot dot-crimson"></span>
+              <div>
+                <span class="mini-label">Rejected</span>
+                <strong id="funnel-rejected">--</strong>
+              </div>
+            </div>
+            <div class="funnel-tile">
+              <span class="funnel-dot dot-blue"></span>
+              <div>
+                <span class="mini-label">Active Claimants</span>
+                <strong id="funnel-claimants">--</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel" aria-labelledby="custody-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="custody-heading" class="panel-title">Item Custody Breakdown</h2>
+              <p class="panel-subtitle">Where reported campus items are currently held or logged.</p>
+            </div>
+          </div>
+          <div id="custody-breakdown" class="bar-list">
+            <div class="chart-empty">Loading custody breakdown...</div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Row 3: Campus Zones + Categories -->
+      <section class="panel-grid-2">
+        <article class="panel" aria-labelledby="zones-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="zones-heading" class="panel-title">Campus Zone Hotspots</h2>
+              <p class="panel-subtitle">Where items are most frequently lost, found, and rescued.</p>
+            </div>
+          </div>
+          <div id="zone-breakdown" class="bar-list">
+            <div class="chart-empty">Loading campus zones...</div>
+          </div>
+        </article>
+
+        <article class="panel" aria-labelledby="categories-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="categories-heading" class="panel-title">Item Categories</h2>
+              <p class="panel-subtitle">Distribution of registered reports and recoveries by category.</p>
+            </div>
+          </div>
+          <div id="category-breakdown" class="bar-list">
+            <div class="chart-empty">Loading item categories...</div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Row 4: Top Pages + Community Adoption -->
+      <section class="panel-grid-2">
+        <article class="panel" aria-labelledby="top-pages-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="top-pages-heading" class="panel-title">Top Visited Pages</h2>
+              <p class="panel-subtitle">Most active routes across the FindIt web application.</p>
+            </div>
+            <div class="segmented-control" role="group" aria-label="Top pages window">
+              <button type="button" class="seg-btn is-active" data-pages-scope="all">All Time</button>
+              <button type="button" class="seg-btn" data-pages-scope="today">Today</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Page</th>
+                  <th class="num-col">Views</th>
+                  <th class="share-col">Share</th>
+                </tr>
+              </thead>
+              <tbody id="top-pages-body">
+                <tr><td colspan="3" class="empty-cell">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel" aria-labelledby="adoption-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="adoption-heading" class="panel-title">Community &amp; Roster Adoption</h2>
+              <p class="panel-subtitle">MirAI cohort onboarding and active campus participation.</p>
+            </div>
+          </div>
+
+          <div class="adoption-hero">
+            <div class="ring-wrap" id="adoption-ring">
+              <svg viewBox="0 0 120 120" class="progress-ring">
+                <circle class="ring-track" cx="60" cy="60" r="48"></circle>
+                <circle class="ring-fill" id="adoption-ring-circle" cx="60" cy="60" r="48" stroke-dasharray="301.59" stroke-dashoffset="301.59"></circle>
+              </svg>
+              <div class="ring-center">
+                <strong id="adoption-ring-pct">0%</strong>
+                <span>Roster</span>
+              </div>
+            </div>
+            <div class="adoption-stats-list">
+              <div class="adoption-row">
+                <span>MirAI Roster Claimed</span>
+                <strong id="adoption-roster-fraction">--</strong>
+              </div>
+              <div class="adoption-row">
+                <span>Total Registered Accounts</span>
+                <strong id="adoption-total-users">--</strong>
+              </div>
+              <div class="adoption-row">
+                <span>Signed-in Viewers (All Time)</span>
+                <strong id="adoption-signed-viewers">--</strong>
+              </div>
+              <div class="adoption-row">
+                <span>Active Finders / Reporters</span>
+                <strong id="adoption-reporters">--</strong>
+              </div>
+              <div class="adoption-row">
+                <span>Active Claimants</span>
+                <strong id="adoption-claimants">--</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Full-Width Public Recent Activity Ledger -->
+      <section class="panel panel-full" aria-labelledby="recent-ledger-heading">
+        <div class="panel-header panel-header-wrap">
+          <div>
+            <h2 id="recent-ledger-heading" class="panel-title">Recent Campus Reports &amp; Recoveries</h2>
+            <p class="panel-subtitle">Public-safe ledger of the latest 20 registered reports (no personal contact details or verification answers shown).</p>
+          </div>
+          <div class="ledger-controls">
+            <div class="segmented-control" role="group" aria-label="Filter recent items">
+              <button type="button" class="seg-btn is-active" data-ledger-filter="all">All</button>
+              <button type="button" class="seg-btn" data-ledger-filter="recovered">Rescued</button>
+              <button type="button" class="seg-btn" data-ledger-filter="found">Active Found</button>
+              <button type="button" class="seg-btn" data-ledger-filter="lost">Lost Alerts</button>
+            </div>
+            <input type="search" id="ledger-search" class="search-input" placeholder="Filter by title, zone, category..." aria-label="Filter recent reports" />
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Type</th>
+                <th>Category</th>
+                <th>Campus Zone</th>
+                <th>Custody</th>
+                <th>Status</th>
+                <th>Logged</th>
+              </tr>
+            </thead>
+            <tbody id="recent-items-body">
+              <tr><td colspan="7" class="empty-cell">Loading recent reports...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="dashboard-footer">
+      <div>
+        <strong>FindIt Product Dashboard</strong> &middot; Public, zero-login analytics synced with live PostgreSQL telemetry.
+      </div>
+      <div class="footer-right">
+        <span>Data source: <code id="api-source-label">find-itt.vercel.app/api/traffic</code></span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Shared floating tooltip for SVG charts -->
+  <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+
+  <script src="./dashboard.js"></script>
+</body>
+</html>
